@@ -1,10 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_BUDGET, EMPTY_BUDGET } from "../lib/budget";
 import { diffBudgets } from "../lib/diff";
 import {
@@ -59,6 +56,7 @@ import {
   saveDraft,
   setMemberRole,
 } from "../lib/server/store";
+import { emptyDb, migratedDb } from "./db";
 import type {
   BudgetAccess,
   BudgetAdmin,
@@ -81,16 +79,15 @@ const MISSING = "00000000-0000-4000-8000-0000000000ff";
 
 let db: Db;
 
+beforeAll(async () => {
+  db = await migratedDb();
+});
+
 beforeEach(async () => {
-  const pglite = drizzle(new PGlite());
-  await migrate(pglite, { migrationsFolder: "drizzle" });
-  // Neon Auth creates this table, outside the migrations.
-  await pglite.execute(sql`create schema neon_auth`);
-  await pglite.execute(sql`create table neon_auth."user" (id uuid primary key, email text not null)`);
-  await pglite.execute(
+  await emptyDb(db);
+  await db.execute(
     sql`insert into neon_auth."user" values (${ADMIN}, 'admin@example.com'), (${EDITOR}, 'editor@example.com'), (${VIEWER}, 'viewer@example.com')`,
   );
-  db = pglite as unknown as Db;
 });
 
 // Builds one building with one project and one budget, owned by ADMIN.
