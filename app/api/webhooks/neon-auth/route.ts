@@ -44,6 +44,13 @@ export const POST = async (request: Request): Promise<Response> => {
     return Response.json(allowed ? { allowed } : { allowed, error_message: "Log in from the login page.", error_code: "LOGIN_REQUIRED" });
   }
 
+  // Sign-up also sends an email-verification code. It cannot log in, and delivering it would use up the gate
+  // before the sign-in code arrives.
+  if (event.event_data.otp_type !== "sign-in") {
+    console.info("send.otp skipped", { type: event.event_data.otp_type });
+    return new Response(null, { status: 200 });
+  }
+
   const result = await deliverOtp(getDb(), email, () => sendLoginCode(email, event.event_data.otp_code), now);
   console.info("send.otp", { result, attempt: request.headers.get("x-neon-delivery-attempt") });
   // A blocked send also returns 200, so a caller cannot tell whether the gate passed.
