@@ -10,7 +10,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: "/",
       },
       {
-        // AI-training opt-out tokens; they have no user agent, so the vercel.json firewall rule can't block them.
+        // AI-training opt-out tokens; they have no user agent, so the vercel.ts firewall rule can't block them.
         userAgent: ["Google-Extended", "Applebot-Extended"],
         disallow: "/",
       },

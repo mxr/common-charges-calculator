@@ -243,7 +243,6 @@ const normalizeIncomes = (raw: Record<string, unknown>): Income[] => {
   return legacy !== 0 ? [{ id: makeId("income"), name: "Other income", amount: legacy }] : [];
 };
 
-// Sum of every non-common-charge income line.
 export const sumIncomes = (adjustments: Adjustments): number => (adjustments.incomes ?? []).reduce((sum, income) => sum + income.amount, 0);
 
 const normalizeOffset = (value: unknown): TypeOffset => {

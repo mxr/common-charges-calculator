@@ -194,7 +194,6 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
 
   const focusOwner = (id: string) => window.setTimeout(() => document.getElementById(`owner-name-${id}`)?.focus(), 0);
 
-  // Add a new owner, focusing its name input once rendered.
   const addOwnerAndFocus = (name: string) => {
     const id = makeId("owner");
     patch((draft) => ({ ...draft, owners: [...draft.owners, { id, name, isBoard: false, currentMonthly: 0 }] }));
@@ -450,7 +449,6 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
     });
 
   // Reorder by id: move the item with `fromId` to sit just before (or after, when `after`) `toId`.
-  // Single pass collects the moved item and the target's landing index, then one splice inserts it.
   const moveItem = <T extends { id: string }>(arr: T[], fromId: string, toId: string, after: boolean): T[] => {
     if (fromId === toId) {
       return arr;
@@ -601,7 +599,6 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
     );
   };
 
-  // Order units within a type group by the saved display order.
   const sortUnits = (units: Unit[]): Unit[] => applyOrder(units, unitOrder, (unit) => unit.id);
 
   const classByType = new Map(budget.unitTypes.map((type) => [type.name, type.classification]));
