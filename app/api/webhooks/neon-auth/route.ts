@@ -52,7 +52,7 @@ export const POST = async (request: Request): Promise<Response> => {
   }
 
   const result = await deliverOtp(getDb(), email, () => sendLoginCode(email, event.event_data.otp_code), now);
-  console.info("send.otp", { result, attempt: request.headers.get("x-neon-delivery-attempt") });
+  console.info("send.otp", { type: event.event_data.otp_type, result, attempt: request.headers.get("x-neon-delivery-attempt") });
   // A blocked send also returns 200, so a caller cannot tell whether the gate passed.
   return new Response(null, { status: result === "failed" ? 500 : 200 });
 };
