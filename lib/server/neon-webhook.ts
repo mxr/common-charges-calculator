@@ -7,7 +7,11 @@ export type SigningKey = JsonWebKey & { kid: string };
 export type SignatureHeaders = { signature: string | null; timestamp: string | null };
 
 export type NeonAuthEvent =
-  | { event_type: "send.otp"; user: { email: string }; event_data: { otp_code: string } }
+  | {
+      event_type: "send.otp";
+      user: { email: string };
+      event_data: { otp_code: string; otp_type: "sign-in" | "email-verification" | "forget-password" };
+    }
   | { event_type: "user.before_create"; user: { email: string } };
 
 // Neon signs a detached Ed25519 JWS over the timestamp and the raw body.
