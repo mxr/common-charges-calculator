@@ -2303,6 +2303,18 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                   <span className="font-semibold text-danger">{formatCurrency(result.unallocated)} unallocated.</span>
                 ) : null}
               </p>
+              {(() => {
+                const currentIncome = budget.owners.reduce((sum, owner) => sum + owner.currentMonthly * 12, 0);
+                const calculated = result.totals.base + result.totals.reserve;
+                const gap = calculated - currentIncome;
+                return (
+                  <p className={`${sectionHint} mt-1`}>
+                    Current owner income {formatCurrency(currentIncome)}/yr vs calculated base + reserve {formatCurrency(calculated)}
+                    /yr ({gap < 0 ? "-" : "+"}
+                    {formatCurrency(Math.abs(gap))}).
+                  </p>
+                );
+              })()}
               <p
                 className={`mt-3 rounded-xl border px-3 py-2 text-sm ${reconciliation.matches ? "border-success-line bg-success-soft text-success" : "border-danger-line bg-danger-soft text-danger"}`}
               >
