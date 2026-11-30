@@ -1,11 +1,9 @@
 import { generateKeyPairSync, sign } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { deliverOtp, hasGate, normalizeEmail, openGate, verifyTurnstile } from "../lib/server/login";
 import { verifyNeonSignature } from "../lib/server/neon-webhook";
 import { otpGate, otpSend } from "../lib/server/schema";
+import { emptyDb, migratedDb } from "./db";
 import type { Db, ExpectedChallenge } from "../lib/server/login";
 import type { SigningKey } from "../lib/server/neon-webhook";
 
@@ -62,11 +60,13 @@ describe("login gate", () => {
   const seedSends = (email: string, sentAt: Date, count = 1) =>
     db.insert(otpSend).values(Array.from({ length: count }, () => ({ email, sentAt })));
 
+  beforeAll(async () => {
+    db = await migratedDb();
+  });
+
   beforeEach(async () => {
     sent.length = 0;
-    const pglite = drizzle(new PGlite());
-    await migrate(pglite, { migrationsFolder: "drizzle" });
-    db = pglite as unknown as Db;
+    await emptyDb(db);
   });
 
   it("drops a code when no gate exists, as with a direct call to Neon", async () => {
