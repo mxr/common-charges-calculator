@@ -1810,6 +1810,9 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                             const shown = editing ? budget.expenses : used;
                             return (
                               <div className="mt-2 text-xs text-ink-muted">
+                                {used.length > 0 ? (
+                                  <p className="mb-1">Total: {formatCurrency(used.reduce((sum, e) => sum + e.amount, 0))}/yr</p>
+                                ) : null}
                                 <div className="flex items-center gap-2">
                                   <p>{used.length > 0 || editing ? "Used by:" : "Not used by any expense."}</p>
                                   {!readOnly && budget.expenses.length > 0 ? (
