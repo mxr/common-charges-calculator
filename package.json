@@ -43,5 +43,10 @@
   "version": "1.2.0",
   "allowScripts": {
     "esbuild": false
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    }
   }
 }
