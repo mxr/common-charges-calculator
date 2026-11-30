@@ -39,6 +39,9 @@ export type ChargeResult = {
 
 type UnitEntry = { unit: Unit; charge: UnitCharge };
 
+export const isEligible = (rule: PolicyRule, unit: Unit): boolean =>
+  rule.unitTypes.includes(unit.type) && (rule.tags.length === 0 || rule.tags.some((tag) => unit.tags.includes(tag)));
+
 // Splits one rule's dollar amount across the eligible units, returning each unit's share.
 const splitRule = (rule: PolicyRule, amount: number, eligible: UnitEntry[]): [UnitEntry, number][] => {
   // common_interest: proportional to common interest, with an equal-split fallback
@@ -98,9 +101,7 @@ export const computeCharges = (budget: Budget): ChargeResult => {
 
     for (const rule of policy.rules) {
       const ruleAmount = effective * (rule.weight / 100);
-      const eligible = entries.filter(
-        ({ unit }) => rule.unitTypes.includes(unit.type) && (rule.tags.length === 0 || rule.tags.some((tag) => unit.tags.includes(tag))),
-      );
+      const eligible = entries.filter(({ unit }) => isEligible(rule, unit));
       if (eligible.length === 0) {
         unallocated += ruleAmount;
         warnings.push(`Expense "${expense.name}" has a rule with no eligible units; ${ruleAmount} left unallocated.`);
