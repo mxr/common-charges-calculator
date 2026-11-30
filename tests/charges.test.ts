@@ -542,9 +542,7 @@ describe("serialize round-trips", () => {
     const encoded = serializeBudgetUrl(DEFAULT_BUDGET);
     const parsed = parseBudgetUrl(encoded);
     expect(parsed).not.toBeNull();
-    // ids are dropped from the URL and regenerated on load, so re-encoding is the stable
-    // comparison: the packed form is deterministic and id-free, so equal output proves every
-    // value and cross-reference survived the round trip.
+    // ids are regenerated on load, so compare re-encoded output: the packed form is id-free and deterministic.
     expect(serializeBudgetUrl(parsed as Budget)).toBe(encoded);
   });
 

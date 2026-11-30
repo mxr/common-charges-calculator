@@ -12,9 +12,8 @@ decide how each expense is split. The calculator shows annual and monthly charge
 - Board-owned units pay nothing; their share of each expense is spread across all other units by common interest
 - Global adjustments: inflation % on the expense base and a reserve % for savings
 - URL persistence (compressed) so you can bookmark or share a budget
-- JSON export/import
+- JSON export/import, and XLSX export with live formulas
 - Optional accounts: log in with an emailed code to save budgets as drafts under buildings and projects
-- Unit tests + coverage
 
 ## Getting started
 
