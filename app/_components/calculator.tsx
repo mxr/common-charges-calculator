@@ -1802,7 +1802,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                           </div>
                           <Locked locked={readOnly}>
                             <TextField
-                              className={`${field} mt-2`}
+                              className={`${field} mt-2 font-normal italic`}
                               value={policy.note ?? ""}
                               placeholder="Note (optional)"
                               onChange={(next) =>
