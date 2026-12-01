@@ -40,7 +40,7 @@
     "test:watch": "vitest",
     "vercel-build": "{ [ \"$VERCEL_ENV\" != preview ] || npm run db:migrate; } && npm run build"
   },
-  "version": "1.2.2",
+  "version": "1.2.3",
   "allowScripts": {
     "esbuild": false
   },
