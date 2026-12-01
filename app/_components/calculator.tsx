@@ -32,7 +32,7 @@ import { ALLOCATION_METHOD_LABELS, ALLOCATION_METHODS, UNIT_CLASSIFICATION_LABEL
 import { buildChargesWorkbook } from "../../lib/workbook";
 import { writeXlsx } from "../../lib/xlsx";
 import { PILL_BUTTON_CLASS } from "./styles";
-import type { ReactNode } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { UnitCharge } from "../../lib/allocate";
 import type { ExpenseSortKey, OwnerSortKey, SortState, UnitFilter, UnitSortKey, UnitTypeSortKey } from "../../lib/sort";
 import type { Budget, Expense, Owner, Unit, UnitClassification, UnitType } from "../../lib/types";
@@ -132,6 +132,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
   );
   const [collapsedCharges, setCollapsedCharges] = useState<Set<string>>(new Set());
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const [chargesTypeFilter, setChargesTypeFilter] = useState<Set<string>>(new Set());
   const [budget, setBudget] = useState(initialBudget);
   const sortInit = parseSortParam(searchParams.get("s") ?? "");
 
@@ -693,7 +694,10 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
   }
   const expenseName = new Map(budget.expenses.map((expense) => [expense.id, expense.name || "(unnamed)"]));
 
-  const sortedPerOwner = sortOwnersByPrimaryUnit(result.perOwner, budget.units, classByType);
+  // An owner is shown when any of their units has a selected type; no selection shows everyone.
+  const sortedPerOwner = sortOwnersByPrimaryUnit(result.perOwner, budget.units, classByType).filter(
+    (owner) => chargesTypeFilter.size === 0 || (unitsByOwner.get(owner.ownerId) ?? []).some((unit) => chargesTypeFilter.has(unit.type)),
+  );
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
@@ -1133,44 +1137,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                         ))}
                       </div>
                     </div>
-                    {budget.unitTypes.length > 0 ? (
-                      <div className="flex items-center gap-2">
-                        <span className={groupHeading}>Types</span>
-                        <div className="flex overflow-hidden rounded-full border border-line-strong text-xs font-semibold">
-                          <button
-                            type="button"
-                            className={`px-3 py-1.5 ${unitTypeFilter.size === 0 ? "bg-primary text-on-primary" : "text-ink-muted"}`}
-                            onClick={() => setUnitTypeFilter(new Set())}
-                          >
-                            All
-                          </button>
-                          {budget.unitTypes.map((type) => {
-                            const active = unitTypeFilter.has(type.name);
-                            return (
-                              <button
-                                key={type.name}
-                                type="button"
-                                aria-pressed={active}
-                                className={`px-3 py-1.5 ${active ? "bg-primary text-on-primary" : "text-ink-muted"}`}
-                                onClick={() =>
-                                  setUnitTypeFilter((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(type.name)) {
-                                      next.delete(type.name);
-                                    } else {
-                                      next.add(type.name);
-                                    }
-                                    return next;
-                                  })
-                                }
-                              >
-                                {type.name || "—"}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : null}
+                    <TypeFilter types={budget.unitTypes} selected={unitTypeFilter} onChange={setUnitTypeFilter} />
                     <div className="flex items-center gap-2">
                       <span className={groupHeading}>Sort by</span>
                       <div className="flex overflow-hidden rounded-full border border-line-strong text-xs font-semibold">
@@ -1285,44 +1252,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                         ))}
                       </div>
                     </div>
-                    {budget.unitTypes.length > 0 ? (
-                      <div className="flex items-center gap-2">
-                        <span className={groupHeading}>Types</span>
-                        <div className="flex overflow-hidden rounded-full border border-line-strong text-xs font-semibold">
-                          <button
-                            type="button"
-                            className={`px-3 py-1.5 ${unitTypeFilter.size === 0 ? "bg-primary text-on-primary" : "text-ink-muted"}`}
-                            onClick={() => setUnitTypeFilter(new Set())}
-                          >
-                            All
-                          </button>
-                          {budget.unitTypes.map((type) => {
-                            const active = unitTypeFilter.has(type.name);
-                            return (
-                              <button
-                                key={type.name}
-                                type="button"
-                                aria-pressed={active}
-                                className={`px-3 py-1.5 ${active ? "bg-primary text-on-primary" : "text-ink-muted"}`}
-                                onClick={() =>
-                                  setUnitTypeFilter((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(type.name)) {
-                                      next.delete(type.name);
-                                    } else {
-                                      next.add(type.name);
-                                    }
-                                    return next;
-                                  })
-                                }
-                              >
-                                {type.name || "—"}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : null}
+                    <TypeFilter types={budget.unitTypes} selected={unitTypeFilter} onChange={setUnitTypeFilter} />
                     <div className="flex items-center gap-2">
                       <span className={groupHeading}>Sort by</span>
                       <div className="flex overflow-hidden rounded-full border border-line-strong text-xs font-semibold">
@@ -2285,6 +2215,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className={sectionTitle}>Charges per owner</h2>
                 <div className="flex flex-wrap items-center gap-2">
+                  <TypeFilter types={budget.unitTypes} selected={chargesTypeFilter} onChange={setChargesTypeFilter} />
                   {result.perOwner.length > 0 ? (
                     <button type="button" className={pillButton} onClick={toggleAllCharges}>
                       {allChargesCollapsed ? "Expand all" : "Collapse all"}
@@ -2564,6 +2495,59 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
           }}
         />
       ) : null}
+    </div>
+  );
+}
+
+// Multi-select of unit types: "All" clears the selection, each type toggles on its own.
+function TypeFilter({
+  types,
+  selected,
+  onChange,
+}: {
+  types: UnitType[];
+  selected: Set<string>;
+  onChange: Dispatch<SetStateAction<Set<string>>>;
+}) {
+  if (types.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <span className={groupHeading}>Types</span>
+      <div className="flex overflow-hidden rounded-full border border-line-strong text-xs font-semibold">
+        <button
+          type="button"
+          className={`px-3 py-1.5 ${selected.size === 0 ? "bg-primary text-on-primary" : "text-ink-muted"}`}
+          onClick={() => onChange(new Set())}
+        >
+          All
+        </button>
+        {types.map((type) => {
+          const active = selected.has(type.name);
+          return (
+            <button
+              key={type.name}
+              type="button"
+              aria-pressed={active}
+              className={`px-3 py-1.5 ${active ? "bg-primary text-on-primary" : "text-ink-muted"}`}
+              onClick={() =>
+                onChange((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(type.name)) {
+                    next.delete(type.name);
+                  } else {
+                    next.add(type.name);
+                  }
+                  return next;
+                })
+              }
+            >
+              {type.name || "—"}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
