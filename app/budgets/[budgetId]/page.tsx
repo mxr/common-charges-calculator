@@ -4,12 +4,11 @@ import { BudgetDiffView } from "@/app/_components/budget-diff";
 import { ConfirmDelete } from "@/app/_components/confirm-delete";
 import { PendingSave } from "@/app/_components/pending-save";
 import { RenameForm } from "@/app/_components/rename-form";
-import { BUTTON_CLASS, INPUT_CLASS, LINK_CLASS } from "@/app/_components/styles";
+import { INPUT_CLASS, LINK_CLASS } from "@/app/_components/styles";
 import { getDb, requireUser } from "@/app/_server/services";
 import { accessBudget, adminOfBudget, editorOfBudget } from "@/lib/server/access";
 import { budgetImpact, getBudget, getChangelog, listDrafts, listInvites, listMembers } from "@/lib/server/store";
 import {
-  createDraftAction,
   deleteBudgetAction,
   removeMemberAction,
   renameBudgetAction,
@@ -19,6 +18,7 @@ import {
 } from "../actions";
 import { CreateInvite } from "./create-invite";
 import { DeleteDraftButton } from "./delete-draft-button";
+import { NewDraftForm } from "./new-draft-form";
 import { PublishButton } from "./publish-button";
 
 export const dynamic = "force-dynamic";
@@ -113,27 +113,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ budgetI
               ))}
             </ul>
           )}
-          <form action={createDraftAction.bind(null, budgetId)} className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-1 flex-col gap-1 text-sm">
-              New draft
-              <input name="name" required maxLength={200} placeholder="New roof" className={INPUT_CLASS} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              Start from
-              <select name="from" defaultValue={budget.latestVersion === 0 ? "" : String(budget.latestVersion)} className={INPUT_CLASS}>
-                {changelog.map((version) => (
-                  <option key={version.number} value={version.number}>
-                    Version {version.number}
-                    {version.number === budget.latestVersion ? " (latest)" : ""}
-                  </option>
-                ))}
-                <option value="">An empty budget</option>
-              </select>
-            </label>
-            <button type="submit" className={BUTTON_CLASS}>
-              Create
-            </button>
-          </form>
+          <NewDraftForm budgetId={budgetId} versions={changelog.map((version) => version.number)} latest={budget.latestVersion} />
         </>
       )}
       {members === null || invites === null ? null : (
