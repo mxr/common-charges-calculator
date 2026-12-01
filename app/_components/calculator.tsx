@@ -1769,7 +1769,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                               )}
                               <Locked locked={readOnly}>
                                 <TextField
-                                  className={`${fieldBase} w-96 max-w-full`}
+                                  className={`${fieldBase} w-96 max-w-full font-semibold`}
                                   value={policy.name}
                                   onChange={(next) =>
                                     patch((draft) => ({
