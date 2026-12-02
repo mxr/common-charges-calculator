@@ -38,6 +38,7 @@ import type { ExpenseSortKey, OwnerSortKey, SortState, UnitFilter, UnitSortKey, 
 import type { Budget, Expense, Owner, Unit, UnitClassification, UnitType } from "../../lib/types";
 
 const card = "rounded-3xl border border-line bg-surface/80 p-6 shadow-[0_20px_60px_rgba(120,96,77,0.12)] backdrop-blur";
+const pageCard = `${card} break-before-page`;
 const sectionTitle = "text-2xl font-semibold text-foreground";
 const sectionHint = "text-sm text-ink-muted";
 const fieldBase =
@@ -704,7 +705,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
       <div className="pointer-events-none absolute -left-24 top-10 h-64 w-64 rounded-full bg-glow-warm/60 blur-3xl" />
       <div className="pointer-events-none absolute -right-20 top-24 h-80 w-80 rounded-full bg-glow-cool/60 blur-3xl" />
 
-      <main className="relative mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-16 sm:px-10 lg:px-12">
+      <main className="relative mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-16 sm:px-10 lg:px-12 print:block print:space-y-8">
         <header className="flex flex-col gap-5">
           <div className="text-sm uppercase tracking-[0.3em] text-ink-subtle">Common Charges Calculator</div>
           <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">Split building expenses fairly.</h1>
@@ -920,7 +921,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
             </section>
 
             {/* Unit types */}
-            <section className={card}>
+            <section className={pageCard}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
@@ -1045,7 +1046,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
             </section>
 
             {/* Units */}
-            <section className={card}>
+            <section className={pageCard}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
@@ -1197,7 +1198,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
             </section>
 
             {/* Assignments */}
-            <section className={card}>
+            <section className={pageCard}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
@@ -1436,7 +1437,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                         <div
                           key={category}
                           data-cat={category}
-                          className={`flex flex-col gap-2 transition-opacity ${dragCategory === category ? "opacity-40" : ""}`}
+                          className={`flex flex-col gap-2 break-inside-avoid transition-opacity print:border-t print:border-line print:pt-4 print:first:border-t-0 print:first:pt-0 ${dragCategory === category ? "opacity-40" : ""}`}
                           onDragOver={(event) => {
                             if (dragCategory) {
                               event.preventDefault();
@@ -1602,7 +1603,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
             </section>
 
             {/* Policies */}
-            <section className={card}>
+            <section className={pageCard}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
@@ -1663,7 +1664,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                         <div
                           key={policy.id}
                           data-policy={policy.id}
-                          className={`rounded-2xl border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
+                          className={`break-inside-avoid rounded-2xl border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
                           onDragOver={(event) => {
                             if (dragPolicy) {
                               event.preventDefault();
@@ -2015,7 +2016,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
             </section>
 
             {/* Adjustments */}
-            <section className={card}>
+            <section className={pageCard}>
               <h2 className={sectionTitle}>Adjustments</h2>
               <p className={sectionHint}>
                 Inflation scales the entered expense amounts. Reserve is added on top for savings. Offsets adjust every unit of a type (e.g.
@@ -2211,7 +2212,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
         {activeTab === "rules" ? (
           <>
             {/* Charges per owner */}
-            <section className={card}>
+            <section className={pageCard}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className={sectionTitle}>Charges per owner</h2>
                 <div className="flex flex-wrap items-center gap-2">
@@ -2266,11 +2267,13 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                   ? ". All expenses and adjustments correctly funded by common charges."
                   : `, but expenses after adjustments come to ${formatCurrency(reconciliation.expected)}/yr (${formatCurrency(Math.abs(reconciliation.expected - reconciliation.collected))} ${reconciliation.collected < reconciliation.expected ? "short" : "over"}).`}
               </p>
-              <div className={`mt-4 grid items-start gap-4 ${showBreakdown ? "" : "md:grid-cols-2 lg:grid-cols-3"}`}>
+              <div
+                className={`mt-4 grid items-start gap-4 print:block print:space-y-4 ${showBreakdown ? "" : "md:grid-cols-2 lg:grid-cols-3"}`}
+              >
                 {sortedPerOwner.map((owner) => {
                   const chargesCollapsed = collapsedCharges.has(owner.ownerId);
                   return (
-                    <div key={owner.ownerId} className="rounded-2xl border border-line-soft bg-surface-soft p-4">
+                    <div key={owner.ownerId} className="break-inside-avoid rounded-2xl border border-line-soft bg-surface-soft p-4">
                       <div className="flex items-center justify-between gap-3">
                         <button
                           type="button"
