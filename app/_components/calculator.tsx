@@ -1656,7 +1656,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                     Each rule takes a % of the expense and splits it among the selected unit types. Pick which expenses each policy applies
                     to.
                   </p>
-                  <div className="mt-4 flex flex-col gap-4">
+                  <div className="mt-4 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {budget.policies.map((policy) => {
                       const weightSum = policy.rules.reduce((sum, rule) => sum + rule.weight, 0);
                       return (
@@ -1678,8 +1678,8 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                             setDragPolicy(null);
                           }}
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-1 items-center gap-2">
                               {readOnly ? null : (
                                 // biome-ignore lint/a11y/noStaticElementInteractions: drag handle
                                 <span
@@ -1700,7 +1700,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                               )}
                               <Locked locked={readOnly}>
                                 <TextField
-                                  className={`${fieldBase} w-96 max-w-full font-semibold`}
+                                  className={`${fieldBase} w-full min-w-0 font-semibold`}
                                   value={policy.name}
                                   onChange={(next) =>
                                     patch((draft) => ({
@@ -1711,7 +1711,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                 />
                               </Locked>
                             </div>
-                            <div className="flex items-center gap-3">
+                            <div className="flex shrink-0 items-center gap-3">
                               <span
                                 className={Math.abs(weightSum - 100) <= 0.01 ? "text-xs text-success" : "text-xs font-semibold text-danger"}
                               >
@@ -1733,6 +1733,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                           </div>
                           <Locked locked={readOnly}>
                             <TextField
+                              multiline
                               className={`${field} mt-2 font-normal italic`}
                               value={policy.note ?? ""}
                               placeholder="Note (optional)"
@@ -1766,7 +1767,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                   ) : null}
                                 </div>
                                 {shown.length > 0 ? (
-                                  <div className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-4 gap-y-2">
+                                  <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-2">
                                     {groupByCategory(shown).map((group) => (
                                       <div key={group.category} className="min-w-0">
                                         <p className="pb-0.5 font-semibold text-foreground">{group.category || "—"}</p>
@@ -1811,7 +1812,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                               </div>
                             );
                           })()}
-                          <div className="mt-3 flex flex-col gap-3">
+                          <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
                             {policy.rules.map((rule, ruleIndex) => (
                               // biome-ignore lint/a11y/noStaticElementInteractions: native drag-and-drop reorder target
                               <div
@@ -1835,9 +1836,9 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                   setDragRule(null);
                                 }}
                               >
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                  <Locked locked={readOnly}>
-                                    <div className="flex flex-wrap items-center gap-3">
+                                <Locked locked={readOnly}>
+                                  <div className="flex flex-col gap-2">
+                                    <div className="flex items-center gap-2">
                                       {!readOnly && policy.rules.length > 1 ? (
                                         // biome-ignore lint/a11y/noStaticElementInteractions: drag handle
                                         <span
@@ -1860,7 +1861,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                       <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-ink-soft">
                                         %
                                         <PercentField
-                                          className={`${fieldBase} w-16`}
+                                          className={`${fieldBase} w-14 px-2 text-center`}
                                           value={rule.weight}
                                           onChange={(next) =>
                                             patch((draft) => ({
@@ -1875,7 +1876,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                         />
                                       </span>
                                       <select
-                                        className={`${fieldBase} w-48`}
+                                        className={`${fieldBase} min-w-0 flex-1 px-2`}
                                         value={rule.method}
                                         onChange={(event) =>
                                           patch((draft) => ({
@@ -1901,6 +1902,25 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                           </option>
                                         ))}
                                       </select>
+                                      {!readOnly && policy.rules.length > 1 ? (
+                                        <button
+                                          type="button"
+                                          className={`${iconButton} shrink-0 border-danger-line text-danger hover:border-danger-line-strong`}
+                                          aria-label="Remove rule"
+                                          onClick={() =>
+                                            patch((draft) => ({
+                                              ...draft,
+                                              policies: draft.policies.map((p) =>
+                                                p.id === policy.id ? { ...p, rules: p.rules.filter((_, i) => i !== ruleIndex) } : p,
+                                              ),
+                                            }))
+                                          }
+                                        >
+                                          <TrashIcon />
+                                        </button>
+                                      ) : null}
+                                    </div>
+                                    <div className="flex flex-col gap-1">
                                       {budget.unitTypes.map((type) => (
                                         <label key={type.name} className="flex items-center gap-1 text-xs text-ink-muted">
                                           <input
@@ -1967,31 +1987,14 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                         </label>
                                       ))}
                                     </div>
-                                  </Locked>
-                                  {!readOnly && policy.rules.length > 1 ? (
-                                    <button
-                                      type="button"
-                                      className={`${iconButton} border-danger-line text-danger hover:border-danger-line-strong`}
-                                      aria-label="Remove rule"
-                                      onClick={() =>
-                                        patch((draft) => ({
-                                          ...draft,
-                                          policies: draft.policies.map((p) =>
-                                            p.id === policy.id ? { ...p, rules: p.rules.filter((_, i) => i !== ruleIndex) } : p,
-                                          ),
-                                        }))
-                                      }
-                                    >
-                                      <TrashIcon />
-                                    </button>
-                                  ) : null}
-                                </div>
+                                  </div>
+                                </Locked>
                               </div>
                             ))}
                             {readOnly ? null : (
                               <button
                                 type="button"
-                                className={`${pillButton} self-start`}
+                                className={`${pillButton} col-span-full justify-self-start`}
                                 onClick={() =>
                                   patch((draft) => ({
                                     ...draft,
@@ -2868,6 +2871,7 @@ function TextField({
   id,
   placeholder,
   onKeyDown,
+  multiline,
 }: {
   value: string;
   onChange: (next: string) => void;
@@ -2875,6 +2879,8 @@ function TextField({
   id?: string;
   placeholder?: string;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  // Wraps long text onto more lines (auto-height); Enter still commits instead of adding a newline.
+  multiline?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -2883,7 +2889,24 @@ function TextField({
     }
     setDraft(null);
   };
-  return (
+  const enterCommits = (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.currentTarget.blur();
+    }
+  };
+  return multiline ? (
+    <textarea
+      id={id}
+      rows={1}
+      className={`${className} field-sizing-content h-auto min-h-10 resize-none py-2`}
+      placeholder={placeholder}
+      value={draft ?? value}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={enterCommits}
+    />
+  ) : (
     <input
       id={id}
       className={className}
@@ -2892,10 +2915,7 @@ function TextField({
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
+        enterCommits(event);
         onKeyDown?.(event);
       }}
     />
