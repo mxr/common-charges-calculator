@@ -293,6 +293,8 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
   const [dragRule, setDragRule] = useState<{ policyId: string; index: number } | null>(null);
   // Which policy card is showing its expense checklist instead of the read-only "Used by" list.
   const [editingPolicyExpenses, setEditingPolicyExpenses] = useState<string | null>(null);
+  // Which rule (`${policyId}-${index}`) shows every unit type and tag as checkboxes instead of only the selected ones.
+  const [editingRuleKey, setEditingRuleKey] = useState<string | null>(null);
   // Per-category display sort. `expenseOrder` holds the saved id order per category (absent = entry
   // order); `expenseSort` just tracks the active key/dir for the arrow indicator. Clicking a key
   // cycles asc -> desc -> off. Each sort runs on the current display order, so sorting by one key
@@ -1656,7 +1658,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                     Each rule takes a % of the expense and splits it among the selected unit types. Pick which expenses each policy applies
                     to.
                   </p>
-                  <div className="mt-4 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {budget.policies.map((policy) => {
                       const weightSum = policy.rules.reduce((sum, rule) => sum + rule.weight, 0);
                       return (
@@ -1664,7 +1666,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                         <div
                           key={policy.id}
                           data-policy={policy.id}
-                          className={`break-inside-avoid rounded-2xl border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
+                          className={`row-span-4 grid grid-rows-subgrid gap-y-0 rounded-2xl border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
                           onDragOver={(event) => {
                             if (dragPolicy) {
                               event.preventDefault();
@@ -1734,7 +1736,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                           <Locked locked={readOnly}>
                             <TextField
                               multiline
-                              className={`${field} mt-2 font-normal italic`}
+                              className={`${field} mt-2 self-start font-normal italic`}
                               value={policy.note ?? ""}
                               placeholder="Note (optional)"
                               onChange={(next) =>
@@ -1812,185 +1814,228 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                               </div>
                             );
                           })()}
-                          <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
-                            {policy.rules.map((rule, ruleIndex) => (
-                              // biome-ignore lint/a11y/noStaticElementInteractions: native drag-and-drop reorder target
-                              <div
-                                // biome-ignore lint/suspicious/noArrayIndexKey: rules are positional and have no stable id
-                                key={`${policy.id}-rule-${ruleIndex}`}
-                                data-rule
-                                className={`rounded-xl border border-line bg-surface/70 p-3 transition-opacity ${dragRule?.policyId === policy.id && dragRule.index === ruleIndex ? "opacity-40" : ""}`}
-                                onDragOver={(event) => {
-                                  if (dragRule?.policyId === policy.id) {
-                                    event.preventDefault();
-                                    const after = isAfterMidpoint(event);
-                                    // Only move once the pointer crosses the midpoint toward the dragged rule's destination, so rows don't flicker.
-                                    if ((dragRule.index < ruleIndex && after) || (dragRule.index > ruleIndex && !after)) {
-                                      moveRule(policy.id, dragRule.index, ruleIndex);
-                                      setDragRule({ policyId: policy.id, index: ruleIndex });
+                          <div className="mt-3 grid content-start grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
+                            {policy.rules.map((rule, ruleIndex) => {
+                              const ruleKey = `${policy.id}-${ruleIndex}`;
+                              const editingRule = editingRuleKey === ruleKey;
+                              return (
+                                // biome-ignore lint/a11y/noStaticElementInteractions: native drag-and-drop reorder target
+                                <div
+                                  // biome-ignore lint/suspicious/noArrayIndexKey: rules are positional and have no stable id
+                                  key={`${policy.id}-rule-${ruleIndex}`}
+                                  data-rule
+                                  className={`rounded-xl border border-line bg-surface/70 p-3 transition-opacity ${dragRule?.policyId === policy.id && dragRule.index === ruleIndex ? "opacity-40" : ""}`}
+                                  onDragOver={(event) => {
+                                    if (dragRule?.policyId === policy.id) {
+                                      event.preventDefault();
+                                      const after = isAfterMidpoint(event);
+                                      // Only move once the pointer crosses the midpoint toward the dragged rule's destination, so rows don't flicker.
+                                      if ((dragRule.index < ruleIndex && after) || (dragRule.index > ruleIndex && !after)) {
+                                        moveRule(policy.id, dragRule.index, ruleIndex);
+                                        setDragRule({ policyId: policy.id, index: ruleIndex });
+                                      }
                                     }
-                                  }
-                                }}
-                                onDrop={(event) => {
-                                  event.preventDefault();
-                                  setDragRule(null);
-                                }}
-                              >
-                                <Locked locked={readOnly}>
-                                  <div className="flex flex-col gap-2">
-                                    <div className="flex items-center gap-2">
-                                      {!readOnly && policy.rules.length > 1 ? (
-                                        // biome-ignore lint/a11y/noStaticElementInteractions: drag handle
-                                        <span
-                                          draggable
-                                          onDragStart={(event) => {
-                                            event.stopPropagation();
-                                            setDragRule({ policyId: policy.id, index: ruleIndex });
-                                            const row = (event.currentTarget as HTMLElement).closest("[data-rule]");
-                                            if (row) {
-                                              event.dataTransfer.setDragImage(row, 20, 16);
-                                            }
-                                          }}
-                                          onDragEnd={() => setDragRule(null)}
-                                          className="cursor-grab select-none text-ink-faint"
-                                          title="Drag to reorder rule"
-                                        >
-                                          ☰
-                                        </span>
-                                      ) : null}
-                                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-ink-soft">
-                                        %
-                                        <PercentField
-                                          className={`${fieldBase} w-14 px-2 text-center`}
-                                          value={rule.weight}
-                                          onChange={(next) =>
-                                            patch((draft) => ({
-                                              ...draft,
-                                              policies: draft.policies.map((p) =>
-                                                p.id === policy.id
-                                                  ? { ...p, rules: p.rules.map((r, i) => (i === ruleIndex ? { ...r, weight: next } : r)) }
-                                                  : p,
-                                              ),
-                                            }))
-                                          }
-                                        />
-                                      </span>
-                                      <select
-                                        className={`${fieldBase} min-w-0 flex-1 px-2`}
-                                        value={rule.method}
-                                        onChange={(event) =>
-                                          patch((draft) => ({
-                                            ...draft,
-                                            policies: draft.policies.map((p) =>
-                                              p.id === policy.id
-                                                ? {
-                                                    ...p,
-                                                    rules: p.rules.map((r, i) =>
-                                                      i === ruleIndex
-                                                        ? { ...r, method: event.target.value as (typeof ALLOCATION_METHODS)[number] }
-                                                        : r,
+                                  }}
+                                  onDrop={(event) => {
+                                    event.preventDefault();
+                                    setDragRule(null);
+                                  }}
+                                >
+                                  <Locked locked={readOnly}>
+                                    <div className="flex flex-col gap-2">
+                                      <div className="flex items-center gap-2">
+                                        {!readOnly && policy.rules.length > 1 ? (
+                                          // biome-ignore lint/a11y/noStaticElementInteractions: drag handle
+                                          <span
+                                            draggable
+                                            onDragStart={(event) => {
+                                              event.stopPropagation();
+                                              setDragRule({ policyId: policy.id, index: ruleIndex });
+                                              const row = (event.currentTarget as HTMLElement).closest("[data-rule]");
+                                              if (row) {
+                                                event.dataTransfer.setDragImage(row, 20, 16);
+                                              }
+                                            }}
+                                            onDragEnd={() => setDragRule(null)}
+                                            className="cursor-grab select-none text-ink-faint"
+                                            title="Drag to reorder rule"
+                                          >
+                                            ☰
+                                          </span>
+                                        ) : null}
+                                        {editingRule ? (
+                                          <>
+                                            <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-ink-soft">
+                                              %
+                                              <PercentField
+                                                className={`${fieldBase} w-14 px-2 text-center`}
+                                                value={rule.weight}
+                                                onChange={(next) =>
+                                                  patch((draft) => ({
+                                                    ...draft,
+                                                    policies: draft.policies.map((p) =>
+                                                      p.id === policy.id
+                                                        ? {
+                                                            ...p,
+                                                            rules: p.rules.map((r, i) => (i === ruleIndex ? { ...r, weight: next } : r)),
+                                                          }
+                                                        : p,
                                                     ),
+                                                  }))
+                                                }
+                                              />
+                                            </span>
+                                            <select
+                                              className={`${fieldBase} min-w-0 flex-1 px-2`}
+                                              value={rule.method}
+                                              onChange={(event) =>
+                                                patch((draft) => ({
+                                                  ...draft,
+                                                  policies: draft.policies.map((p) =>
+                                                    p.id === policy.id
+                                                      ? {
+                                                          ...p,
+                                                          rules: p.rules.map((r, i) =>
+                                                            i === ruleIndex
+                                                              ? { ...r, method: event.target.value as (typeof ALLOCATION_METHODS)[number] }
+                                                              : r,
+                                                          ),
+                                                        }
+                                                      : p,
+                                                  ),
+                                                }))
+                                              }
+                                            >
+                                              {ALLOCATION_METHODS.map((method) => (
+                                                <option key={method} value={method}>
+                                                  {ALLOCATION_METHOD_LABELS[method]}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          </>
+                                        ) : (
+                                          <p className="min-w-0 flex-1 truncate text-sm">
+                                            <span className="font-semibold text-foreground">{rule.weight}%</span>
+                                            <span className="text-ink-muted"> · {ALLOCATION_METHOD_LABELS[rule.method]}</span>
+                                          </p>
+                                        )}
+                                        {!readOnly && policy.rules.length > 1 ? (
+                                          <button
+                                            type="button"
+                                            className={`${iconButton} shrink-0 border-danger-line text-danger hover:border-danger-line-strong`}
+                                            aria-label="Remove rule"
+                                            onClick={() =>
+                                              patch((draft) => ({
+                                                ...draft,
+                                                policies: draft.policies.map((p) =>
+                                                  p.id === policy.id ? { ...p, rules: p.rules.filter((_, i) => i !== ruleIndex) } : p,
+                                                ),
+                                              }))
+                                            }
+                                          >
+                                            <TrashIcon />
+                                          </button>
+                                        ) : null}
+                                      </div>
+                                      <div className="flex flex-col gap-1">
+                                        {editingRule ? (
+                                          <>
+                                            {budget.unitTypes.map((type) => (
+                                              <label key={type.name} className="flex items-center gap-1 text-xs text-ink-muted">
+                                                <input
+                                                  type="checkbox"
+                                                  checked={rule.unitTypes.includes(type.name)}
+                                                  onChange={(event) =>
+                                                    patch((draft) => ({
+                                                      ...draft,
+                                                      policies: draft.policies.map((p) =>
+                                                        p.id === policy.id
+                                                          ? {
+                                                              ...p,
+                                                              rules: p.rules.map((r, i) =>
+                                                                i === ruleIndex
+                                                                  ? {
+                                                                      ...r,
+                                                                      unitTypes: event.target.checked
+                                                                        ? [...r.unitTypes, type.name]
+                                                                        : r.unitTypes.filter((item) => item !== type.name),
+                                                                    }
+                                                                  : r,
+                                                              ),
+                                                            }
+                                                          : p,
+                                                      ),
+                                                    }))
                                                   }
-                                                : p,
-                                            ),
-                                          }))
-                                        }
-                                      >
-                                        {ALLOCATION_METHODS.map((method) => (
-                                          <option key={method} value={method}>
-                                            {ALLOCATION_METHOD_LABELS[method]}
-                                          </option>
-                                        ))}
-                                      </select>
-                                      {!readOnly && policy.rules.length > 1 ? (
-                                        <button
-                                          type="button"
-                                          className={`${iconButton} shrink-0 border-danger-line text-danger hover:border-danger-line-strong`}
-                                          aria-label="Remove rule"
-                                          onClick={() =>
-                                            patch((draft) => ({
-                                              ...draft,
-                                              policies: draft.policies.map((p) =>
-                                                p.id === policy.id ? { ...p, rules: p.rules.filter((_, i) => i !== ruleIndex) } : p,
-                                              ),
-                                            }))
-                                          }
-                                        >
-                                          <TrashIcon />
-                                        </button>
-                                      ) : null}
+                                                />
+                                                {type.name}
+                                              </label>
+                                            ))}
+
+                                            {[...new Set([...allTags, ...rule.tags])].map((tag) => (
+                                              <label key={tag} className="flex items-center gap-1 text-xs text-ink-muted">
+                                                <input
+                                                  type="checkbox"
+                                                  checked={rule.tags.includes(tag)}
+                                                  onChange={(event) =>
+                                                    patch((draft) => ({
+                                                      ...draft,
+                                                      policies: draft.policies.map((p) =>
+                                                        p.id === policy.id
+                                                          ? {
+                                                              ...p,
+                                                              rules: p.rules.map((r, i) =>
+                                                                i === ruleIndex
+                                                                  ? {
+                                                                      ...r,
+                                                                      tags: event.target.checked
+                                                                        ? [...r.tags, tag]
+                                                                        : r.tags.filter((item) => item !== tag),
+                                                                    }
+                                                                  : r,
+                                                              ),
+                                                            }
+                                                          : p,
+                                                      ),
+                                                    }))
+                                                  }
+                                                />
+                                                <span className="rounded-full border border-line bg-surface px-1.5">#{tag}</span>
+                                              </label>
+                                            ))}
+                                          </>
+                                        ) : (
+                                          <p className="text-xs text-ink-muted">
+                                            {rule.tags.length === 0 &&
+                                            budget.unitTypes.length > 0 &&
+                                            budget.unitTypes.every((type) => rule.unitTypes.includes(type.name))
+                                              ? "All"
+                                              : [
+                                                  ...budget.unitTypes
+                                                    .filter((type) => rule.unitTypes.includes(type.name))
+                                                    .map((type) => type.name),
+                                                  ...rule.tags.map((tag) => `#${tag}`),
+                                                ].join(", ")}
+                                          </p>
+                                        )}
+                                        {rule.unitTypes.length === 0 ? (
+                                          <span className="text-xs italic text-danger">select unit types</span>
+                                        ) : null}
+                                        {readOnly ? null : (
+                                          <button
+                                            type="button"
+                                            className="self-start text-xs font-semibold text-foreground underline"
+                                            onClick={() => setEditingRuleKey(editingRule ? null : ruleKey)}
+                                          >
+                                            {editingRule ? "Done" : "Edit"}
+                                          </button>
+                                        )}
+                                      </div>
                                     </div>
-                                    <div className="flex flex-col gap-1">
-                                      {budget.unitTypes.map((type) => (
-                                        <label key={type.name} className="flex items-center gap-1 text-xs text-ink-muted">
-                                          <input
-                                            type="checkbox"
-                                            checked={rule.unitTypes.includes(type.name)}
-                                            onChange={(event) =>
-                                              patch((draft) => ({
-                                                ...draft,
-                                                policies: draft.policies.map((p) =>
-                                                  p.id === policy.id
-                                                    ? {
-                                                        ...p,
-                                                        rules: p.rules.map((r, i) =>
-                                                          i === ruleIndex
-                                                            ? {
-                                                                ...r,
-                                                                unitTypes: event.target.checked
-                                                                  ? [...r.unitTypes, type.name]
-                                                                  : r.unitTypes.filter((item) => item !== type.name),
-                                                              }
-                                                            : r,
-                                                        ),
-                                                      }
-                                                    : p,
-                                                ),
-                                              }))
-                                            }
-                                          />
-                                          {type.name}
-                                        </label>
-                                      ))}
-                                      {rule.unitTypes.length === 0 ? (
-                                        <span className="text-xs italic text-danger">select unit types</span>
-                                      ) : null}
-                                      {[...new Set([...allTags, ...rule.tags])].map((tag) => (
-                                        <label key={tag} className="flex items-center gap-1 text-xs text-ink-muted">
-                                          <input
-                                            type="checkbox"
-                                            checked={rule.tags.includes(tag)}
-                                            onChange={(event) =>
-                                              patch((draft) => ({
-                                                ...draft,
-                                                policies: draft.policies.map((p) =>
-                                                  p.id === policy.id
-                                                    ? {
-                                                        ...p,
-                                                        rules: p.rules.map((r, i) =>
-                                                          i === ruleIndex
-                                                            ? {
-                                                                ...r,
-                                                                tags: event.target.checked
-                                                                  ? [...r.tags, tag]
-                                                                  : r.tags.filter((item) => item !== tag),
-                                                              }
-                                                            : r,
-                                                        ),
-                                                      }
-                                                    : p,
-                                                ),
-                                              }))
-                                            }
-                                          />
-                                          <span className="rounded-full border border-line bg-surface px-1.5">#{tag}</span>
-                                        </label>
-                                      ))}
-                                    </div>
-                                  </div>
-                                </Locked>
-                              </div>
-                            ))}
+                                  </Locked>
+                                </div>
+                              );
+                            })}
                             {readOnly ? null : (
                               <button
                                 type="button"
