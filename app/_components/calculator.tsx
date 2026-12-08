@@ -2277,7 +2277,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                       <div className="flex items-center justify-between gap-3">
                         <button
                           type="button"
-                          className="flex items-center gap-2 text-left"
+                          className="flex min-w-0 items-center gap-2 text-left"
                           onClick={() =>
                             setCollapsedCharges((prev) => {
                               const next = new Set(prev);
@@ -2291,9 +2291,13 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                           }
                         >
                           <span className="text-lg leading-none text-ink-subtle">{chargesCollapsed ? "▸" : "▾"}</span>
-                          <span className={`font-semibold ${owner.isBoard ? "text-ink-faint" : "text-foreground"}`}>
-                            {owner.name}
-                            {owner.isBoard ? <span className="ml-2 text-xs italic">board</span> : null}
+                          <span
+                            className={`flex min-w-0 items-baseline font-semibold ${owner.isBoard ? "text-ink-faint" : "text-foreground"}`}
+                          >
+                            <span className="truncate" title={owner.name}>
+                              {owner.name}
+                            </span>
+                            {owner.isBoard ? <span className="ml-2 shrink-0 text-xs italic">board</span> : null}
                           </span>
                         </button>
                         <span className={`whitespace-nowrap font-semibold ${owner.isBoard ? "text-ink-faint" : "text-foreground"}`}>
