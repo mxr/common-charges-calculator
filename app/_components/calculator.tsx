@@ -2345,6 +2345,14 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                             <span className="truncate" title={owner.name}>
                               {owner.name}
                             </span>
+                            {chargesCollapsed
+                              ? (() => {
+                                  const primary = unitsByOwner.get(owner.ownerId)?.find((unit) => classByType.get(unit.type) === "primary");
+                                  return primary ? (
+                                    <span className="ml-2 shrink-0 font-normal text-ink-muted">({primary.label})</span>
+                                  ) : null;
+                                })()
+                              : null}
                             {owner.isBoard ? <span className="ml-2 shrink-0 text-xs italic">board</span> : null}
                           </span>
                         </button>
