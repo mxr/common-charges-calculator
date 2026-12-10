@@ -31,6 +31,7 @@ import {
 import { ALLOCATION_METHOD_LABELS, ALLOCATION_METHODS, UNIT_CLASSIFICATION_LABELS, UNIT_CLASSIFICATIONS } from "../../lib/types";
 import { buildChargesWorkbook } from "../../lib/workbook";
 import { writeXlsx } from "../../lib/xlsx";
+import { version } from "../../package.json";
 import { PILL_BUTTON_CLASS } from "./styles";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { UnitCharge } from "../../lib/allocate";
@@ -164,12 +165,17 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
     URL.revokeObjectURL(url);
   };
 
-  const handleExport = () => download(new Blob([exportBudgetJson(budget)], { type: "application/json" }), "common-charges-budget.json");
+  // Names a download like common-charges-v1.4.1-2026-12-10T14-03-22.xlsx; colons are not allowed in filenames on Windows.
+  const exportName = (base: string, ext: string) =>
+    `${base}-v${version}-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}.${ext}`;
+
+  const handleExport = () =>
+    download(new Blob([exportBudgetJson(budget)], { type: "application/json" }), exportName("common-charges-budget", "json"));
 
   const handleExportXlsx = () =>
     download(
       new Blob([writeXlsx(buildChargesWorkbook(budget))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-      "common-charges.xlsx",
+      exportName("common-charges", "xlsx"),
     );
 
   const handleImport = (event: React.ChangeEvent<HTMLInputElement>) => {
