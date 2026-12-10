@@ -10,7 +10,9 @@ permissions: {}
 jobs:
   migrate:
     runs-on: ubuntu-26.04
-    environment: production
+    environment:
+      name: production
+      deployment: false
     timeout-minutes: 5
     permissions:
       contents: read
