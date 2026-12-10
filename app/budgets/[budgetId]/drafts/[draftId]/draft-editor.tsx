@@ -20,9 +20,16 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   error: "Changes could not be saved. The next edit will try again.",
 };
 
-type DraftEditorProps = { budgetId: string; draftId: string; revision: number; initialBudget: Budget; intro: ReactNode };
+type DraftEditorProps = {
+  budgetId: string;
+  draftId: string;
+  revision: number;
+  initialBudget: Budget;
+  intro: ReactNode;
+  exportLabel: string;
+};
 
-export const DraftEditor = ({ budgetId, draftId, revision: initialRevision, initialBudget, intro }: DraftEditorProps) => {
+export const DraftEditor = ({ budgetId, draftId, revision: initialRevision, initialBudget, intro, exportLabel }: DraftEditorProps) => {
   // Calculator reports its first budget on mount. Comparing against this object skips that call, so a
   // page load does not save and bump the revision.
   const [loaded] = useState(initialBudget);
@@ -103,6 +110,7 @@ export const DraftEditor = ({ budgetId, draftId, revision: initialRevision, init
         initialBudget={loaded}
         onBudgetChange={onBudgetChange}
         intro={intro}
+        exportLabel={exportLabel}
         actions={
           <>
             <span role="status" className="text-sm text-ink-muted">

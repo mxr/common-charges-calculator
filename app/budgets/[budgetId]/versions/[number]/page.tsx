@@ -30,6 +30,7 @@ export default async function VersionPage({ params }: { params: Promise<{ budget
       <Calculator
         readOnly
         initialBudget={version.content}
+        exportLabel={`v${version.number}`}
         intro={
           <>
             <Link href={`/buildings/${budget.building.id}`} className={LINK_CLASS}>
