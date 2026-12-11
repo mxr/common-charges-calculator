@@ -42,8 +42,19 @@ export default async function DraftPage({ params }: { params: Promise<{ budgetId
     </>
   );
 
+  const exportLabel = draft.baseVersion === 0 ? "draft" : `draft-from-v${draft.baseVersion}`;
+
   if (author !== null) {
-    return <DraftEditor budgetId={budgetId} draftId={draftId} revision={draft.revision} initialBudget={draft.content} intro={intro} />;
+    return (
+      <DraftEditor
+        budgetId={budgetId}
+        draftId={draftId}
+        revision={draft.revision}
+        initialBudget={draft.content}
+        intro={intro}
+        exportLabel={exportLabel}
+      />
+    );
   }
   return (
     <Suspense>
@@ -51,6 +62,7 @@ export default async function DraftPage({ params }: { params: Promise<{ budgetId
         readOnly
         initialBudget={draft.content}
         intro={intro}
+        exportLabel={exportLabel}
         actions={publisher === null ? null : <PublishButton budgetId={budgetId} draftId={draftId} revision={draft.revision} />}
       />
     </Suspense>
