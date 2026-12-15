@@ -1,9 +1,9 @@
-import { HyperFormula } from "hyperformula";
 import { describe, expect, it } from "vitest";
 import { computeCharges, reconcileCharges } from "../lib/allocate";
 import { DEFAULT_BUDGET, EMPTY_BUDGET } from "../lib/budget";
 import { buildChargesWorkbook } from "../lib/workbook";
 import { colName, writeXlsx } from "../lib/xlsx";
+import { evaluateWorkbook } from "./formulas";
 import type { Budget } from "../lib/types";
 import type { Workbook } from "../lib/xlsx";
 
@@ -36,20 +36,13 @@ const makeBudget = (overrides: Partial<Budget>): Budget => ({
 
 // Evaluates the workbook's formulas and returns a reader for (sheet, header text, 0-based data row or column A label).
 const evaluate = (workbook: Workbook) => {
-  const sheets = Object.fromEntries(
-    workbook.sheets.map((sheet) => [
-      sheet.name,
-      sheet.rows.map((row) => row.map((cell) => (cell && typeof cell === "object" ? `=${cell.f}` : cell))),
-    ]),
-  );
-  const names = Object.entries(workbook.names).map(([name, ref]) => ({ name, expression: `=${ref}` }));
-  const hf = HyperFormula.buildFromSheets(sheets, { licenseKey: "gpl-v3" }, names);
+  const cellValue = evaluateWorkbook(workbook);
   return (sheetName: string, header: string, row: number | string) => {
     const rows = workbook.sheets.find((candidate) => candidate.name === sheetName)?.rows ?? [];
     const col = rows[0]?.indexOf(header) ?? -1;
     const rowIndex = typeof row === "number" ? row + 1 : rows.findIndex((candidate) => candidate[0] === row);
     expect([col, rowIndex], `${sheetName}!${header} ${row}`).not.toContain(-1);
-    return hf.getCellValue({ sheet: hf.getSheetId(sheetName) as number, row: rowIndex, col });
+    return cellValue(sheetName, rowIndex, col);
   };
 };
 
