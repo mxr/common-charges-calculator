@@ -1,7 +1,7 @@
 import { compressToEncodedURIComponent } from "lz-string";
 import { describe, expect, it } from "vitest";
 import { computeCharges, reconcileCharges } from "../lib/allocate";
-import { DEFAULT_BUDGET, makeId, normalizeBudget, validateBudget } from "../lib/budget";
+import { DEFAULT_BUDGET, makeId, normalizeBudget, splitCurrentByUnit, validateBudget } from "../lib/budget";
 import { formatCurrency, formatPercent, toNumber } from "../lib/format";
 import { parseOwnerLines, parseUnitLines, parseUnitTypeLines } from "../lib/parse";
 import { exportBudgetJson, parseBudgetJson, parseBudgetUrl, serializeBudgetUrl } from "../lib/serialize";
@@ -412,6 +412,27 @@ describe("validateBudget", () => {
     expect(validateBudget(budget).some((w) => w.includes("not assigned to any unit"))).toBe(true);
   });
 
+  it.each([
+    { name: "every owned unit covered", currentByUnit: { u1: 300, u2: 50 }, want: [] },
+    {
+      name: "a unit owned by someone else",
+      currentByUnit: { u1: 300, u2: 50, u3: 10 },
+      want: ['Owner "o1" has a current amount for unit "u3", which is not assigned to them.'],
+    },
+    {
+      name: "an owned unit left out",
+      currentByUnit: { u1: 300 },
+      want: ['Owner "o1" has per-unit current amounts but none for unit "u2".'],
+    },
+  ])("checks per-unit current amounts against unit assignments: $name", ({ currentByUnit, want }) => {
+    const budget = makeBudget({
+      owners: [{ ...owner("o1"), currentByUnit }, owner("o2")],
+      units: [unit("u1", "residential", 50, "o1"), unit("u2", "residential", 25, "o1"), unit("u3", "residential", 25, "o2")],
+      unitTypes: [ut("residential")],
+    });
+    expect(validateBudget(budget)).toEqual(want);
+  });
+
   it("warns when an expense is $0", () => {
     const budget = makeBudget({
       expenses: [{ id: "e", name: "Reserve placeholder", category: "general", amount: 0, policyId: "p" }],
@@ -549,6 +570,43 @@ describe("serialize round-trips", () => {
   it("round-trips the budget through exported JSON", () => {
     const json = exportBudgetJson(DEFAULT_BUDGET);
     expect(parseBudgetJson(json)).toEqual(DEFAULT_BUDGET);
+  });
+
+  it("preserves per-unit current amounts through the packed encoding", () => {
+    const budget = makeBudget({
+      owners: [
+        { ...owner("o1"), currentMonthly: 350, currentByUnit: { u1: 300, G1: 50 } },
+        { ...owner("o2"), currentByUnit: {} },
+        owner("o3"),
+      ],
+    });
+    const parsed = parseBudgetUrl(serializeBudgetUrl(budget)) as Budget;
+    expect(parsed.owners.map(({ currentMonthly, currentByUnit }) => ({ currentMonthly, currentByUnit }))).toEqual([
+      { currentMonthly: 350, currentByUnit: { u1: 300, G1: 50 } },
+      { currentMonthly: 0, currentByUnit: {} },
+      { currentMonthly: 0, currentByUnit: undefined },
+    ]);
+  });
+
+  it.each([
+    {
+      name: "moves a flat amount onto the first unit",
+      labels: ["2A", "G1"],
+      want: { currentMonthly: 900, currentByUnit: { "2A": 900, G1: 0 } },
+    },
+    { name: "drops the amount when the owner has no units", labels: [], want: { currentMonthly: 0, currentByUnit: {} } },
+  ])("splitCurrentByUnit $name", ({ labels, want }) => {
+    expect(splitCurrentByUnit({ ...owner("o1"), currentMonthly: 900 }, labels)).toMatchObject(want);
+  });
+
+  it("splitCurrentByUnit keeps an existing split", () => {
+    const split = { ...owner("o1"), currentMonthly: 5, currentByUnit: { "2A": 5 } };
+    expect(splitCurrentByUnit(split, ["2A", "G1"])).toBe(split);
+  });
+
+  it("derives the current monthly amount from per-unit amounts in imported JSON", () => {
+    const json = JSON.stringify({ owners: [{ name: "Ann", currentMonthly: 999, currentByUnit: { "1A": 900, " G1 ": "50", "": 5 } }] });
+    expect(parseBudgetJson(json)?.owners[0]).toMatchObject({ currentMonthly: 950, currentByUnit: { "1A": 900, G1: 50 } });
   });
 
   it("preserves unit-type classifications through the packed encoding", () => {
@@ -764,6 +822,34 @@ describe("batch parsing", () => {
 
   it("skips unit type lines without a name", () => {
     expect(parseUnitTypeLines(", primary").skipped).toEqual([{ line: ", primary", reason: "expected: name, classification" }]);
+  });
+
+  it("parses owners with per-unit current amounts", () => {
+    const { owners, skipped } = parseOwnerLines("Bob, 2A=$900, G1 = 50\nCarol\t3S=10", ["2A", "G1", "3S"]);
+    expect(owners.map((o) => [o.name, o.currentMonthly, o.currentByUnit])).toEqual([
+      ["Bob", 950, { "2A": 900, G1: 50 }],
+      ["Carol", 10, { "3S": 10 }],
+    ]);
+    expect(skipped).toEqual([]);
+  });
+
+  it.each([
+    {
+      name: "mixed flat and per-unit",
+      line: "Bob, 900, G1=50",
+      units: [],
+      reason: "expected either one amount or only label=amount pairs",
+    },
+    { name: "bad amount", line: "Bob, 2A=abc", units: [], reason: 'invalid unit amount "2A=abc"' },
+    { name: "missing amount", line: "Bob, 2A=", units: [], reason: 'invalid unit amount "2A="' },
+    { name: "duplicate unit", line: "Bob, 2A=1, 2A=2", units: [], reason: 'unit "2A" listed twice' },
+    { name: "unknown unit", line: "Bob, 9Z=1", units: ["2A"], reason: 'unknown unit "9Z"' },
+  ])("skips owner lines with a bad per-unit split: $name", ({ line, units, reason }) => {
+    expect(parseOwnerLines(line, units)).toEqual({ owners: [], skipped: [{ line, reason }] });
+  });
+
+  it("accepts any unit label when no units exist yet", () => {
+    expect(parseOwnerLines("Bob, 9Z=1").owners[0]?.currentByUnit).toEqual({ "9Z": 1 });
   });
 
   it("defaults an unparseable owner amount to zero", () => {

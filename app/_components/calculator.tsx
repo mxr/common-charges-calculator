@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { computeCharges, reconcileCharges } from "../../lib/allocate";
-import { DEFAULT_BUDGET, makeId, normalizeTags, validateBudget } from "../../lib/budget";
+import { DEFAULT_BUDGET, makeId, normalizeTags, splitCurrentByUnit, sumCurrentByUnit, validateBudget } from "../../lib/budget";
 import { formatCurrency } from "../../lib/format";
 import { parseOwnerLines, parseUnitLines, parseUnitTypeLines } from "../../lib/parse";
 import { exportBudgetJson, parseBudgetJson } from "../../lib/serialize";
@@ -205,7 +205,19 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
 
   const addOwnerAndFocus = (name: string) => {
     const id = makeId("owner");
-    patch((draft) => ({ ...draft, owners: [...draft.owners, { id, name, isBoard: false, currentMonthly: 0 }] }));
+    patch((draft) => ({
+      ...draft,
+      owners: [
+        ...draft.owners,
+        {
+          id,
+          name,
+          isBoard: false,
+          currentMonthly: 0,
+          ...(draft.owners.some((owner) => owner.currentByUnit) ? { currentByUnit: {} } : {}),
+        },
+      ],
+    }));
     focusOwner(id);
   };
 
@@ -542,7 +554,18 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
           className={field}
           value={unit.label}
           onChange={(next) =>
-            patch((draft) => ({ ...draft, units: draft.units.map((u) => (u.id === unit.id ? { ...u, label: next } : u)) }))
+            patch((draft) => ({
+              ...draft,
+              units: draft.units.map((u) => (u.id === unit.id ? { ...u, label: next } : u)),
+              // Per-unit current amounts are keyed by label, so carry the owner's entry over to the new label.
+              owners: draft.owners.map((o) => {
+                if (o.id !== unit.ownerId || !o.currentByUnit || !(unit.label in o.currentByUnit)) {
+                  return o;
+                }
+                const { [unit.label]: amount = 0, ...rest } = o.currentByUnit;
+                return { ...o, currentByUnit: { ...rest, [next]: amount } };
+              }),
+            }))
           }
         />
         <select
@@ -703,6 +726,13 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
     unitsByOwner.set(charge.ownerId, list);
   }
   const expenseName = new Map(budget.expenses.map((expense) => [expense.id, expense.name || "(unnamed)"]));
+  const currentByUnitByOwner = new Map(budget.owners.map((owner) => [owner.id, owner.currentByUnit]));
+  // Current amounts are entered per unit for the whole owner list once any owner has a per-unit split.
+  const perUnitCurrent = budget.owners.some((owner) => owner.currentByUnit);
+  const ownedLabelsByOwner = new Map<string, string[]>();
+  for (const unit of budget.units) {
+    ownedLabelsByOwner.set(unit.ownerId, [...(ownedLabelsByOwner.get(unit.ownerId) ?? []), unit.label]);
+  }
 
   // An owner is shown when any of their units has a selected type; no selection shows everyone.
   const sortedPerOwner = sortOwnersByPrimaryUnit(result.perOwner, budget.units, classByType).filter(
@@ -799,6 +829,38 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                   <span className="text-sm font-normal text-ink-faint">({budget.owners.length})</span>
                 </button>
                 <div className="flex flex-wrap items-center gap-2">
+                  {budget.owners.length > 0 ? (
+                    <div className="flex items-center gap-2">
+                      <span className={groupHeading}>Current</span>
+                      <div className="flex overflow-hidden rounded-full border border-line-strong text-xs font-semibold">
+                        {[false, true].map((perUnit) => (
+                          <button
+                            key={String(perUnit)}
+                            type="button"
+                            disabled={readOnly}
+                            aria-pressed={perUnitCurrent === perUnit}
+                            className={`px-3 py-1.5 ${perUnitCurrent === perUnit ? "bg-primary text-on-primary" : "text-ink-muted"}`}
+                            onClick={() =>
+                              patch((draft) => ({
+                                ...draft,
+                                owners: draft.owners.map((owner) => {
+                                  if (perUnit) {
+                                    const labels = draft.units.filter((unit) => unit.ownerId === owner.id).map((unit) => unit.label);
+                                    return splitCurrentByUnit(owner, labels);
+                                  }
+                                  // The flat amount is already the per-unit sum, so dropping the split keeps the total.
+                                  const { currentByUnit: _, ...flat } = owner;
+                                  return flat;
+                                }),
+                              }))
+                            }
+                          >
+                            {perUnit ? "Per unit" : "Per owner"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                   {budget.owners.length > 1 ? (
                     <div className="flex items-center gap-2">
                       <span className={groupHeading}>Sort by</span>
@@ -871,16 +933,68 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                   />
                                 </td>
                                 <td className="py-2 pr-4 align-middle">
-                                  <CurrencyField
-                                    className={`${fieldBase} w-28`}
-                                    value={owner.currentMonthly}
-                                    onChange={(next) =>
-                                      patch((draft) => ({
-                                        ...draft,
-                                        owners: draft.owners.map((o) => (o.id === owner.id ? { ...o, currentMonthly: next } : o)),
-                                      }))
+                                  {(() => {
+                                    const setOwner = (next: Owner) =>
+                                      patch((draft) => ({ ...draft, owners: draft.owners.map((o) => (o.id === owner.id ? next : o)) }));
+                                    if (!perUnitCurrent) {
+                                      return (
+                                        <CurrencyField
+                                          className={`${fieldBase} w-28`}
+                                          value={owner.currentMonthly}
+                                          onChange={(next) => setOwner({ ...owner, currentMonthly: next })}
+                                        />
+                                      );
                                     }
-                                  />
+                                    const ownedLabels = ownedLabelsByOwner.get(owner.id) ?? [];
+                                    // An owner added in per-unit mode (e.g. by batch) is split on first edit.
+                                    const currentByUnit = splitCurrentByUnit(owner, ownedLabels).currentByUnit ?? {};
+                                    // Owned units first, then any stale labels so they can still be seen and cleared.
+                                    const labels = [...new Set([...ownedLabels, ...Object.keys(currentByUnit)])];
+                                    const setUnitAmount = (label: string, amount: number | null) => {
+                                      const { [label]: _, ...rest } = currentByUnit;
+                                      const next = amount === null ? rest : { ...currentByUnit, [label]: amount };
+                                      setOwner({ ...owner, currentMonthly: sumCurrentByUnit(next), currentByUnit: next });
+                                    };
+                                    if (labels.length === 0) {
+                                      return <span className="text-xs italic text-ink-faint">No units assigned</span>;
+                                    }
+                                    return (
+                                      <div className="flex flex-col gap-2">
+                                        {labels.map((label) => {
+                                          const stale = !ownedLabels.includes(label);
+                                          return (
+                                            <div key={label} className="flex items-center gap-2">
+                                              <span
+                                                className={`w-14 truncate text-xs ${stale ? "text-danger" : "text-ink-soft"}`}
+                                                title={stale ? `${label} is not assigned to this owner` : label}
+                                              >
+                                                {label}
+                                              </span>
+                                              <CurrencyField
+                                                className={`${fieldBase} w-28`}
+                                                value={currentByUnit[label] ?? 0}
+                                                onChange={(next) => setUnitAmount(label, next)}
+                                              />
+                                              {stale && !readOnly ? (
+                                                <button
+                                                  type="button"
+                                                  className="text-xs font-semibold text-danger underline"
+                                                  onClick={() => setUnitAmount(label, null)}
+                                                >
+                                                  Remove
+                                                </button>
+                                              ) : null}
+                                            </div>
+                                          );
+                                        })}
+                                        {labels.length > 1 ? (
+                                          <span className="text-xs font-semibold text-ink-soft">
+                                            Total {formatCurrency(sumCurrentByUnit(currentByUnit))}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    );
+                                  })()}
                                 </td>
                                 <td className="py-2 pl-4 align-middle">
                                   <div className="flex items-center justify-end gap-2">
@@ -2407,14 +2521,22 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                           <div className={`mt-3 grid gap-4 ${showBreakdown ? "md:grid-cols-2" : ""}`}>
                             <div className="flex flex-col gap-1">
                               <p className={groupHeading}>Per unit</p>
-                              {(unitsByOwner.get(owner.ownerId) ?? []).map((unit) => (
-                                <div key={unit.unitId} className="flex items-center justify-between text-sm text-ink-soft">
-                                  <span>
-                                    {unit.label} <span className="text-xs text-ink-faint">({unit.type})</span>
-                                  </span>
-                                  <span>{formatCurrency(unit.monthly)}/mo</span>
-                                </div>
-                              ))}
+                              {(unitsByOwner.get(owner.ownerId) ?? []).map((unit) => {
+                                const current = currentByUnitByOwner.get(owner.ownerId)?.[unit.label];
+                                return (
+                                  <div key={unit.unitId} className="flex items-center justify-between gap-3 text-sm text-ink-soft">
+                                    <span>
+                                      {unit.label} <span className="text-xs text-ink-faint">({unit.type})</span>
+                                    </span>
+                                    <span className="whitespace-nowrap">
+                                      {current === undefined || owner.isBoard ? null : (
+                                        <span className="text-ink-muted">{formatCurrency(current)} &rarr; </span>
+                                      )}
+                                      {formatCurrency(unit.monthly)}/mo
+                                    </span>
+                                  </div>
+                                );
+                              })}
                             </div>
                             {showBreakdown ? (
                               <div className="flex flex-col gap-2">
@@ -2431,6 +2553,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                   const showOffset = units.some((u) => Math.abs(u.offset) > 0.005);
                                   const showIncome = units.some((u) => Math.abs(u.income) > 0.005);
                                   const showReserve = units.some((u) => Math.abs(u.reserve) > 0.005);
+                                  const currentByUnit = currentByUnitByOwner.get(owner.ownerId);
                                   return (
                                     <div className="overflow-x-auto">
                                       <table className="w-full border-collapse text-xs">
@@ -2526,6 +2649,39 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                               </td>
                                             ))}
                                           </tr>
+                                          {currentByUnit && !owner.isBoard ? (
+                                            <>
+                                              <tr className="border-t border-line-soft">
+                                                <td className="py-1 pr-3">Current</td>
+                                                {units.map((u) => (
+                                                  <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
+                                                    {u.label in currentByUnit ? formatCurrency(currentByUnit[u.label] ?? 0) : "—"}
+                                                  </td>
+                                                ))}
+                                              </tr>
+                                              <tr className="border-t border-line-soft">
+                                                <td className="py-1 pr-3">Change</td>
+                                                {units.map((u) => {
+                                                  const current = currentByUnit[u.label];
+                                                  if (current === undefined) {
+                                                    return (
+                                                      <td key={u.unitId} className="py-1 pl-3 text-right">
+                                                        —
+                                                      </td>
+                                                    );
+                                                  }
+                                                  const delta = u.monthly - current;
+                                                  const color = delta <= -0.01 ? "text-success" : "";
+                                                  return (
+                                                    <td key={u.unitId} className={`whitespace-nowrap py-1 pl-3 text-right ${color}`}>
+                                                      {delta >= 0 ? "+" : "-"}
+                                                      {formatCurrency(Math.abs(delta))}
+                                                    </td>
+                                                  );
+                                                })}
+                                              </tr>
+                                            </>
+                                          ) : null}
                                         </tbody>
                                       </table>
                                     </div>
@@ -2548,6 +2704,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
       {batch !== null ? (
         <BatchModal
           kind={batch}
+          unitLabels={budget.units.map((unit) => unit.label)}
           unitTypeNames={budget.unitTypes.map((type) => type.name)}
           owners={budget.owners}
           onCancel={() => setBatch(null)}
@@ -2635,6 +2792,7 @@ function Locked({ locked, children }: { locked: boolean; children: ReactNode }) 
 
 function BatchModal({
   kind,
+  unitLabels,
   unitTypeNames,
   owners,
   onCancel,
@@ -2643,6 +2801,7 @@ function BatchModal({
   onApplyUnitTypes,
 }: {
   kind: "owner" | "unit" | "unitType";
+  unitLabels: string[];
   unitTypeNames: string[];
   owners: Owner[];
   onCancel: () => void;
@@ -2654,7 +2813,7 @@ function BatchModal({
   const [replaceAll, setReplaceAll] = useState(false);
   const noun = kind === "owner" ? "owners" : kind === "unit" ? "units" : "unit types";
 
-  const ownerResult = useMemo(() => (kind === "owner" ? parseOwnerLines(text) : null), [kind, text]);
+  const ownerResult = useMemo(() => (kind === "owner" ? parseOwnerLines(text, unitLabels) : null), [kind, text, unitLabels]);
   const unitResult = useMemo(
     () => (kind === "unit" ? parseUnitLines(text, unitTypeNames, owners) : null),
     [kind, text, unitTypeNames, owners],
@@ -2667,7 +2826,7 @@ function BatchModal({
       : kind === "unit"
         ? (unitResult?.units.length ?? 0)
         : (unitTypeResult?.unitTypes.length ?? 0);
-  const skipped = (kind === "unit" ? unitResult?.skipped : kind === "unitType" ? unitTypeResult?.skipped : []) ?? [];
+  const skipped = (kind === "owner" ? ownerResult?.skipped : kind === "unit" ? unitResult?.skipped : unitTypeResult?.skipped) ?? [];
 
   const apply = () => {
     if (kind === "owner" && ownerResult) {
@@ -2700,7 +2859,7 @@ function BatchModal({
         <h3 className="text-xl font-semibold text-foreground">Batch add {noun}</h3>
         <p className="mt-1 text-sm text-ink-muted">
           {kind === "owner"
-            ? "One owner per line: name, current monthly (comma or tab separated). The amount is optional and may have a $ prefix. The board owner is not set here; pick it afterwards."
+            ? "One owner per line: name, then either a current monthly amount or unit=amount pairs for each of their units (comma or tab separated). Amounts are optional and may have a $ prefix. The board owner is not set here; pick it afterwards."
             : kind === "unit"
               ? "One unit per line: label, type, common interest, owner, then optional tags (comma or tab separated). Owner is matched by name to an existing owner."
               : "One unit type per line: name, classification (comma or tab separated). Classification is optional and defaults to Primary; use 'primary' or 'ancillary'."}
@@ -2710,7 +2869,7 @@ function BatchModal({
           value={text}
           placeholder={
             kind === "owner"
-              ? "Alice, $1000\nBob, 900\nMaple Holdings LLC, $650"
+              ? "Alice, $1000\nBob, 2A=$850, G1=50\nMaple Holdings LLC, $650"
               : kind === "unit"
                 ? "1A, residential, 30, Alice, Hydronic\nCU1, commercial, 20, Maple Holdings LLC"
                 : "Residential, primary\nStorage, ancillary\nGarage, ancillary"
@@ -2720,13 +2879,8 @@ function BatchModal({
 
         <div className="mt-3 text-sm text-ink-soft">
           <p>
-            <span className="font-semibold text-success">{parsedCount}</span> parsed
-            {kind !== "owner" ? (
-              <>
-                , <span className={skipped.length > 0 ? "font-semibold text-danger" : ""}>{skipped.length}</span> skipped
-              </>
-            ) : null}
-            .
+            <span className="font-semibold text-success">{parsedCount}</span> parsed,{" "}
+            <span className={skipped.length > 0 ? "font-semibold text-danger" : ""}>{skipped.length}</span> skipped.
           </p>
           {skipped.length > 0 ? (
             <ul className="mt-2 max-h-32 overflow-y-auto rounded-lg border border-warning-line bg-warning-soft p-2 text-xs text-warning">

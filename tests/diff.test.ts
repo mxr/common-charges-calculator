@@ -41,7 +41,7 @@ describe("diffBudgets", () => {
     {
       name: "an owner's fields",
       change: (budget: Budget) => {
-        budget.owners[0] = { id: "ann", name: "Anna", isBoard: true, currentMonthly: 150 };
+        budget.owners[0] = { id: "ann", name: "Anna", isBoard: true, currentMonthly: 150, currentByUnit: { "1A": 150 } };
       },
       want: {
         section: "Owners",
@@ -52,6 +52,7 @@ describe("diffBudgets", () => {
             fields: [
               { field: "Name", before: "Ann", after: "Anna" },
               { field: "Current $/mo", before: "$100.00", after: "$150.00" },
+              { field: "Current $/mo by unit", before: "None", after: "1A $150.00" },
               { field: "Board", before: "No", after: "Yes" },
             ],
           },
