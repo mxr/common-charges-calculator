@@ -2289,7 +2289,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                 </div>
               </div>
               <p className={`${sectionHint} mt-1`}>
-                Total {formatCurrency(result.totals.total)}/yr (base {formatCurrency(result.totals.base)}
+                Total {formatCurrency(result.totals.total)}/yr (base expenses {formatCurrency(result.totals.base)}
                 {budget.adjustments.inflationPct !== 0 ? ` incl. ${budget.adjustments.inflationPct}% inflation` : ""}
                 {Math.abs(result.totals.offset) > 0.01
                   ? ` ${result.totals.offset < 0 ? "-" : "+"} offsets ${formatCurrency(Math.abs(result.totals.offset))}`
@@ -2308,7 +2308,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                 const gap = calculated - currentIncome;
                 return (
                   <p className={`${sectionHint} mt-1`}>
-                    Current owner income {formatCurrency(currentIncome)}/yr vs calculated base + reserve {formatCurrency(calculated)}
+                    Current owner income {formatCurrency(currentIncome)}/yr vs "base expenses + reserve" {formatCurrency(calculated)}
                     /yr ({gap < 0 ? "-" : "+"}
                     {formatCurrency(Math.abs(gap))}).
                   </p>
