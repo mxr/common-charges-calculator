@@ -56,6 +56,10 @@ const OWNERS: Section<Owner> = {
   fields: [
     ["Name", (owner) => owner.name],
     ["Current $/mo", (owner) => formatCurrency(owner.currentMonthly)],
+    [
+      "Current $/mo by unit",
+      (owner) => listOrNone(Object.entries(owner.currentByUnit ?? {}).map(([label, amount]) => `${label} ${formatCurrency(amount)}`)),
+    ],
     ["Board", (owner) => yesNo(owner.isBoard)],
   ],
 };

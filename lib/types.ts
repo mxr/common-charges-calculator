@@ -33,7 +33,12 @@ export type Owner = {
   name: string;
   isBoard: boolean;
   // What this owner currently pays per month, for comparison against the computed charge.
+  // When `currentByUnit` has entries this is their sum.
   currentMonthly: number;
+  // Optional per-unit split of the current monthly amount, keyed by unit label. Labels rather than
+  // ids, because owners are often entered before their units exist and shared URLs drop ids.
+  // Present (even empty) when the budget enters current amounts per unit instead of per owner.
+  currentByUnit?: Record<string, number>;
 };
 
 export type Unit = {

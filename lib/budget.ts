@@ -191,14 +191,42 @@ const normalizePolicy = (value: unknown, index: number): Policy => {
   };
 };
 
+const normalizeCurrentByUnit = (value: unknown): Record<string, number> | undefined => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .map(([label, amount]) => [label.trim(), asNumber(amount)] as const)
+      .filter(([label]) => label),
+  );
+};
+
+export const sumCurrentByUnit = (currentByUnit: Record<string, number>): number =>
+  Object.values(currentByUnit).reduce((sum, amount) => sum + amount, 0);
+
+// Switches an owner to per-unit current amounts. A flat amount moves onto their first unit so the
+// total is unchanged; an owner with no units has nowhere to put it, so it drops to 0.
+export const splitCurrentByUnit = (owner: Owner, labels: string[]): Owner =>
+  owner.currentByUnit
+    ? owner
+    : {
+        ...owner,
+        currentMonthly: labels.length > 0 ? owner.currentMonthly : 0,
+        currentByUnit: Object.fromEntries(labels.map((label, i) => [label, i === 0 ? owner.currentMonthly : 0])),
+      };
+
 const normalizeOwner = (value: unknown, index: number): Owner => {
   const raw = (value ?? {}) as Partial<Record<keyof Owner, unknown>>;
+  const currentByUnit = normalizeCurrentByUnit(raw.currentByUnit);
   return {
     id: asString(raw.id) || makeId("owner"),
     name: asString(raw.name) || `Owner ${index + 1}`,
     // Budgets saved before the board flag existed marked board owners as `excluded`.
     isBoard: Boolean(raw.isBoard ?? (raw as { excluded?: unknown }).excluded),
-    currentMonthly: asNumber(raw.currentMonthly),
+    // A per-unit split is the source of truth, so the flat amount is recomputed from it.
+    currentMonthly: currentByUnit ? sumCurrentByUnit(currentByUnit) : asNumber(raw.currentMonthly),
+    ...(currentByUnit ? { currentByUnit } : {}),
   };
 };
 
@@ -327,6 +355,25 @@ export const validateBudget = (budget: Budget): string[] => {
   for (const owner of budget.owners) {
     if (!referencedOwners.has(owner.id)) {
       warnings.push(`Owner "${owner.name}" is not assigned to any unit.`);
+    }
+  }
+
+  // A per-unit current amount must line up with the units the owner is actually assigned.
+  for (const owner of budget.owners) {
+    if (!owner.currentByUnit) {
+      continue;
+    }
+    const labels = Object.keys(owner.currentByUnit);
+    const owned = new Set(budget.units.filter((unit) => unit.ownerId === owner.id).map((unit) => unit.label));
+    for (const label of labels) {
+      if (!owned.has(label)) {
+        warnings.push(`Owner "${owner.name}" has a current amount for unit "${label}", which is not assigned to them.`);
+      }
+    }
+    for (const label of owned) {
+      if (!labels.includes(label)) {
+        warnings.push(`Owner "${owner.name}" has per-unit current amounts but none for unit "${label}".`);
+      }
     }
   }
 

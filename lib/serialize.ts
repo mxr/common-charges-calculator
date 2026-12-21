@@ -9,7 +9,9 @@ import type { Budget, UnitType } from "./types";
 // A reference falls back to its raw string when it points outside the lookup list (e.g. an
 // imported budget with an orphan type), and to -1 when an owner/policy id resolves to nothing.
 type Ref = number | string;
-type PackedOwner = [string, 0 | 1, number];
+// The per-unit current amounts ([unit label, $/mo] pairs) trail and are left out for a flat amount, so budgets
+// shared before they existed still decode (as a flat amount).
+type PackedOwner = [string, 0 | 1, number, Array<[string, number]>?];
 // [name, classification] where 0 = primary, 1 = ancillary. A bare string is also accepted on read
 // for budgets shared before classifications existed.
 type PackedUnitType = [string, 0 | 1];
@@ -43,7 +45,12 @@ const pack = (budget: Budget): Packed => {
   return [
     budget.unitTypes.map((type) => [type.name, type.classification === "ancillary" ? 1 : 0] as PackedUnitType),
     budget.categories,
-    budget.owners.map((owner) => [owner.name, owner.isBoard ? 1 : 0, owner.currentMonthly] as PackedOwner),
+    budget.owners.map((owner): PackedOwner => {
+      const isBoard = owner.isBoard ? 1 : 0;
+      return owner.currentByUnit
+        ? [owner.name, isBoard, owner.currentMonthly, Object.entries(owner.currentByUnit)]
+        : [owner.name, isBoard, owner.currentMonthly];
+    }),
     budget.units.map(
       (unit) => [unit.label, typeRef(unit.type), unit.commonInterest, ownerIndex.get(unit.ownerId) ?? -1, unit.tags] as PackedUnit,
     ),
@@ -99,7 +106,13 @@ const unpack = (packed: Packed): Budget => {
   return normalizeBudget({
     unitTypes: unitTypeList,
     categories,
-    owners: owners.map(([name, isBoard, currentMonthly], i) => ({ id: ownerIds[i], name, isBoard: isBoard === 1, currentMonthly })),
+    owners: owners.map(([name, isBoard, currentMonthly, perUnit], i) => ({
+      id: ownerIds[i],
+      name,
+      isBoard: isBoard === 1,
+      currentMonthly,
+      currentByUnit: perUnit ? Object.fromEntries(perUnit) : undefined,
+    })),
     units: units.map(([label, type, commonInterest, ownerRef, tags], i) => ({
       id: `unit-${i}`,
       label,
