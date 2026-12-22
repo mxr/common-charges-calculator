@@ -7,11 +7,22 @@ const THEMES = ["system", "light", "dark"] as const;
 type Theme = (typeof THEMES)[number];
 
 // Runs in <head> before paint so a saved light/dark choice doesn't flash the system theme first.
-export const THEME_INIT_SCRIPT = `try{const t=localStorage.getItem("${THEME_KEY}");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch{}`;
+// System also resolves to an explicit data-theme, since Dark Reader detects our dark mode from data-theme="dark".
+export const THEME_INIT_SCRIPT = `(()=>{
+const system=matchMedia("(prefers-color-scheme: dark)");
+const sync=()=>{
+let t;
+try{t=localStorage.getItem("${THEME_KEY}")}catch{}
+document.documentElement.setAttribute("data-theme",t==="light"||t==="dark"?t:system.matches?"dark":"light");
+};
+sync();
+system.addEventListener("change",sync);
+})()`;
 
 const applyTheme = (theme: Theme) => {
   if (theme === "system") {
-    document.documentElement.removeAttribute("data-theme");
+    const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
     window.localStorage.removeItem(THEME_KEY);
   } else {
     document.documentElement.setAttribute("data-theme", theme);
@@ -23,9 +34,13 @@ export const ThemeToggle = () => {
   const [theme, setTheme] = useState<Theme>("system");
 
   useEffect(() => {
-    const saved = document.documentElement.getAttribute("data-theme");
-    if (saved === "light" || saved === "dark") {
-      setTheme(saved);
+    try {
+      const saved = window.localStorage.getItem(THEME_KEY);
+      if (saved === "light" || saved === "dark") {
+        setTheme(saved);
+      }
+    } catch {
+      // Storage can be blocked; stay on system.
     }
   }, []);
 
