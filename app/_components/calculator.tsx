@@ -1787,7 +1787,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                         <div
                           key={policy.id}
                           data-policy={policy.id}
-                          className={`row-span-4 grid grid-rows-subgrid gap-y-0 rounded-2xl border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
+                          className={`row-span-4 grid grid-rows-subgrid gap-y-0 break-inside-avoid rounded-2xl print:row-span-1 print:block border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
                           onDragOver={(event) => {
                             if (dragPolicy) {
                               event.preventDefault();
