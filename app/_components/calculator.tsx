@@ -903,9 +903,32 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
               {collapsedOwners ? null : (
                 <>
                   <p className={`${sectionHint} mt-1`}>
-                    Add all owners here with 'Add owner', batch upload, or the Tab key. Mark one owner as the 'Board' if the board owns
-                    units. Board units don't pay common charges; their share is spread across all other units by common interest.
+                    Add all owners here with 'Add owner', batch upload, or the Tab key. If the board owns units, pick it as the 'Board
+                    owner'. Board units don't pay common charges; their share is spread across all other units by common interest.
                   </p>
+                  {budget.owners.length > 0 ? (
+                    <label className="mt-4 flex flex-wrap items-center gap-3">
+                      <span className={groupHeading}>Board owner</span>
+                      <select
+                        className={`${fieldBase} w-64 max-w-full`}
+                        disabled={readOnly}
+                        value={budget.owners.find((owner) => owner.isBoard)?.id ?? ""}
+                        onChange={(event) =>
+                          patch((draft) => ({
+                            ...draft,
+                            owners: draft.owners.map((o) => ({ ...o, isBoard: o.id === event.target.value })),
+                          }))
+                        }
+                      >
+                        <option value="">None</option>
+                        {budget.owners.map((owner) => (
+                          <option key={owner.id} value={owner.id}>
+                            {owner.name || "Unnamed owner"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
                   <div className="mt-4 overflow-x-auto">
                     <Locked locked={readOnly}>
                       <table className="w-full border-collapse text-sm">
@@ -913,109 +936,89 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                           <tr className="border-b border-line text-left text-xs font-semibold uppercase tracking-[0.2em] text-ink-subtle">
                             <th className="py-2 pr-4">Owner name</th>
                             <th className="py-2 pr-4">Current $/mo</th>
-                            <th className="py-2 pl-4 text-right">Actions</th>
+                            {perUnitCurrent ? <th className="py-2 pl-4 text-right">Total</th> : null}
+                            <th className="py-2 pl-4">
+                              <span className="sr-only">Actions</span>
+                            </th>
                           </tr>
                         </thead>
                         <tbody>
                           {applyOrder(budget.owners, ownerOrder, (owner) => owner.id).map((owner, index) => {
+                            const setOwner = (next: Owner) =>
+                              patch((draft) => ({ ...draft, owners: draft.owners.map((o) => (o.id === owner.id ? next : o)) }));
+                            const ownedLabels = ownedLabelsByOwner.get(owner.id) ?? [];
+                            // An owner added in per-unit mode (e.g. by batch) is split on first edit.
+                            const currentByUnit = splitCurrentByUnit(owner, ownedLabels).currentByUnit ?? {};
+                            // Owned units first, then any stale labels so they can still be seen and cleared.
+                            const labels = perUnitCurrent ? [...new Set([...ownedLabels, ...Object.keys(currentByUnit)])] : [];
+                            const setUnitAmount = (label: string, amount: number | null) => {
+                              const { [label]: _, ...rest } = currentByUnit;
+                              const next = amount === null ? rest : { ...currentByUnit, [label]: amount };
+                              setOwner({ ...owner, currentMonthly: sumCurrentByUnit(next), currentByUnit: next });
+                            };
                             return (
                               <tr key={owner.id} className="border-b border-line-soft">
-                                <td className="py-2 pr-4 align-middle">
+                                <td className={"min-w-36 py-2 pr-4 align-top"}>
                                   <TextField
                                     id={`owner-name-${owner.id}`}
                                     className={field}
                                     value={owner.name}
-                                    onChange={(next) =>
-                                      patch((draft) => ({
-                                        ...draft,
-                                        owners: draft.owners.map((o) => (o.id === owner.id ? { ...o, name: next } : o)),
-                                      }))
-                                    }
+                                    onChange={(next) => setOwner({ ...owner, name: next })}
                                     onKeyDown={(event) => handleOwnerTab(event, index === budget.owners.length - 1)}
                                   />
                                 </td>
                                 <td className="py-2 pr-4 align-middle">
-                                  {(() => {
-                                    const setOwner = (next: Owner) =>
-                                      patch((draft) => ({ ...draft, owners: draft.owners.map((o) => (o.id === owner.id ? next : o)) }));
-                                    if (!perUnitCurrent) {
-                                      return (
-                                        <CurrencyField
-                                          className={`${fieldBase} w-28`}
-                                          value={owner.currentMonthly}
-                                          onChange={(next) => setOwner({ ...owner, currentMonthly: next })}
-                                        />
-                                      );
-                                    }
-                                    const ownedLabels = ownedLabelsByOwner.get(owner.id) ?? [];
-                                    // An owner added in per-unit mode (e.g. by batch) is split on first edit.
-                                    const currentByUnit = splitCurrentByUnit(owner, ownedLabels).currentByUnit ?? {};
-                                    // Owned units first, then any stale labels so they can still be seen and cleared.
-                                    const labels = [...new Set([...ownedLabels, ...Object.keys(currentByUnit)])];
-                                    const setUnitAmount = (label: string, amount: number | null) => {
-                                      const { [label]: _, ...rest } = currentByUnit;
-                                      const next = amount === null ? rest : { ...currentByUnit, [label]: amount };
-                                      setOwner({ ...owner, currentMonthly: sumCurrentByUnit(next), currentByUnit: next });
-                                    };
-                                    if (labels.length === 0) {
-                                      return <span className="text-xs italic text-ink-faint">No units assigned</span>;
-                                    }
-                                    return (
-                                      <div className="flex flex-col gap-2">
-                                        {labels.map((label) => {
-                                          const stale = !ownedLabels.includes(label);
-                                          return (
-                                            <div key={label} className="flex items-center gap-2">
-                                              <span
-                                                className={`w-14 truncate text-xs ${stale ? "text-danger" : "text-ink-soft"}`}
-                                                title={stale ? `${label} is not assigned to this owner` : label}
+                                  {!perUnitCurrent ? (
+                                    <CurrencyField
+                                      className={`${fieldBase} w-28`}
+                                      value={owner.currentMonthly}
+                                      onChange={(next) => setOwner({ ...owner, currentMonthly: next })}
+                                    />
+                                  ) : labels.length === 0 ? (
+                                    <span className="text-xs italic text-ink-faint">No units assigned</span>
+                                  ) : (
+                                    <div className="grid w-max grid-cols-4 gap-x-4 gap-y-2">
+                                      {labels.map((label) => {
+                                        const stale = !ownedLabels.includes(label);
+                                        return (
+                                          <div key={label} className="relative flex items-center gap-1">
+                                            <span
+                                              className={`w-9 truncate text-xs ${stale ? "text-danger" : "text-ink-soft"}`}
+                                              title={stale ? `${label} is not assigned to this owner` : label}
+                                            >
+                                              {label}
+                                            </span>
+                                            <CurrencyField
+                                              className={`${fieldBase} w-26 pr-1`}
+                                              value={currentByUnit[label] ?? 0}
+                                              onChange={(next) => setUnitAmount(label, next)}
+                                            />
+                                            {stale && !readOnly ? (
+                                              <button
+                                                type="button"
+                                                className="absolute right-0 flex h-10 w-4 items-center justify-center font-semibold text-danger"
+                                                aria-label={`Remove ${label}`}
+                                                title={`Remove ${label}`}
+                                                onClick={() => setUnitAmount(label, null)}
                                               >
-                                                {label}
-                                              </span>
-                                              <CurrencyField
-                                                className={`${fieldBase} w-28`}
-                                                value={currentByUnit[label] ?? 0}
-                                                onChange={(next) => setUnitAmount(label, next)}
-                                              />
-                                              {stale && !readOnly ? (
-                                                <button
-                                                  type="button"
-                                                  className="text-xs font-semibold text-danger underline"
-                                                  onClick={() => setUnitAmount(label, null)}
-                                                >
-                                                  Remove
-                                                </button>
-                                              ) : null}
-                                            </div>
-                                          );
-                                        })}
-                                        {labels.length > 1 ? (
-                                          <span className="text-xs font-semibold text-ink-soft">
-                                            Total {formatCurrency(sumCurrentByUnit(currentByUnit))}
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                    );
-                                  })()}
+                                                ×
+                                              </button>
+                                            ) : null}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
                                 </td>
-                                <td className="py-2 pl-4 align-middle">
-                                  <div className="flex items-center justify-end gap-2">
-                                    <label className="flex items-center gap-1 whitespace-nowrap text-xs text-ink-soft">
-                                      <input
-                                        type="radio"
-                                        name="board-owner"
-                                        checked={owner.isBoard}
-                                        onChange={() => {}}
-                                        // A radio can't normally be unchecked, so toggle on click to allow having no board.
-                                        onClick={() =>
-                                          patch((draft) => ({
-                                            ...draft,
-                                            owners: draft.owners.map((o) => ({ ...o, isBoard: o.id === owner.id && !owner.isBoard })),
-                                          }))
-                                        }
-                                      />
-                                      Board
-                                    </label>
+                                {perUnitCurrent ? (
+                                  <td className={"py-2 pl-4 text-right align-top"}>
+                                    <span className="inline-flex h-10 items-center font-semibold text-foreground">
+                                      {formatCurrency(labels.length > 0 ? sumCurrentByUnit(currentByUnit) : owner.currentMonthly)}
+                                    </span>
+                                  </td>
+                                ) : null}
+                                <td className={"py-2 pl-4 align-top"}>
+                                  <div className="flex h-10 items-center justify-end">
                                     {readOnly ? null : (
                                       <button
                                         type="button"
