@@ -45,8 +45,8 @@ export const startEmailLogin = async (rawEmail: string, token: string): Promise<
   return error ? { error: SEND_ERROR } : null;
 };
 
-export const finishEmailLogin = async (rawEmail: string, otp: string): Promise<ActionResult> => {
-  const { error } = await getEmailOtpAuth().signIn.emailOtp({ email: normalizeEmail(rawEmail), otp });
+export const finishEmailLogin = async (rawEmail: string, rawCode: string): Promise<ActionResult> => {
+  const { error } = await getEmailOtpAuth().signIn.emailOtp({ email: normalizeEmail(rawEmail), otp: rawCode.replace(/\D/g, "") });
   if (error) {
     return { error: "That code did not work. Check it and try again." };
   }
