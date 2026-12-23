@@ -37,7 +37,8 @@ import type { UnitCharge } from "../../lib/allocate";
 import type { ExpenseSortKey, OwnerSortKey, SortState, UnitFilter, UnitSortKey, UnitTypeSortKey } from "../../lib/sort";
 import type { Budget, Expense, Owner, Unit, UnitClassification, UnitType } from "../../lib/types";
 
-const card = "rounded-3xl border border-line bg-surface/80 p-6 shadow-[0_20px_60px_rgba(120,96,77,0.12)] backdrop-blur";
+const card =
+  "rounded-3xl border border-line bg-surface/80 p-6 shadow-[0_20px_60px_rgba(120,96,77,0.12)] backdrop-blur print:shadow-none print:backdrop-blur-none";
 const pageCard = `${card} break-before-page`;
 const sectionTitle = "text-2xl font-semibold text-foreground";
 const sectionHint = "text-sm text-ink-muted";
@@ -47,7 +48,7 @@ const field = `${fieldBase} w-full`;
 // Server components import it from ./styles, because a value from a client module reaches them as a reference.
 export const pillButton = PILL_BUTTON_CLASS;
 const solidButton =
-  "inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary shadow-[0_10px_30px_rgba(30,27,23,0.2)] transition hover:-translate-y-0.5 hover:bg-primary-hover";
+  "inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary shadow-[0_10px_30px_rgba(30,27,23,0.2)] transition hover:-translate-y-0.5 hover:bg-primary-hover print:shadow-none";
 const dangerButton =
   "inline-flex items-center gap-2 rounded-full border border-danger px-4 py-2 text-sm font-semibold text-danger transition hover:-translate-y-0.5 hover:bg-danger-soft";
 const groupHeading = "text-xs font-semibold uppercase tracking-[0.25em] text-ink-subtle";
@@ -741,8 +742,8 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
-      <div className="pointer-events-none absolute -left-24 top-10 h-64 w-64 rounded-full bg-glow-warm/60 blur-3xl" />
-      <div className="pointer-events-none absolute -right-20 top-24 h-80 w-80 rounded-full bg-glow-cool/60 blur-3xl" />
+      <div className="pointer-events-none absolute -left-24 top-10 h-64 w-64 rounded-full bg-glow-warm/60 blur-3xl print:hidden" />
+      <div className="pointer-events-none absolute -right-20 top-24 h-80 w-80 rounded-full bg-glow-cool/60 blur-3xl print:hidden" />
 
       <main className="relative mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-16 sm:px-10 lg:px-12 print:block print:space-y-8">
         <header className="flex flex-col gap-5">
