@@ -53,6 +53,7 @@ const dangerButton =
   "inline-flex items-center gap-2 rounded-full border border-danger px-4 py-2 text-sm font-semibold text-danger transition hover:-translate-y-0.5 hover:bg-danger-soft";
 const groupHeading = "text-xs font-semibold uppercase tracking-[0.25em] text-ink-subtle";
 const breakdownSubheading = "pb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-faint";
+const formatBreakdown = (value: number) => (Math.abs(value) < 0.005 ? "-" : formatCurrency(value));
 const iconButton =
   "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong text-ink-muted transition hover:-translate-y-0.5 hover:bg-muted";
 
@@ -2588,7 +2589,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                                   <td className="py-1 pr-3 pl-3">{expenseName.get(expense.id)}</td>
                                                   {units.map((u) => (
                                                     <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                      {formatCurrency((u.byExpense[expense.id] ?? 0) / 12)}
+                                                      {formatBreakdown((u.byExpense[expense.id] ?? 0) / 12)}
                                                     </td>
                                                   ))}
                                                 </tr>
@@ -2607,7 +2608,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                               <td className="py-1 pr-3">Board units</td>
                                               {units.map((u) => (
                                                 <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                  {formatCurrency(u.board / 12)}
+                                                  {formatBreakdown(u.board / 12)}
                                                 </td>
                                               ))}
                                             </tr>
@@ -2617,7 +2618,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                               <td className="py-1 pr-3">Offset</td>
                                               {units.map((u) => (
                                                 <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                  {formatCurrency(u.offset / 12)}
+                                                  {formatBreakdown(u.offset / 12)}
                                                 </td>
                                               ))}
                                             </tr>
@@ -2627,7 +2628,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                               <td className="py-1 pr-3">Income</td>
                                               {units.map((u) => (
                                                 <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                  {formatCurrency(u.income / 12)}
+                                                  {formatBreakdown(u.income / 12)}
                                                 </td>
                                               ))}
                                             </tr>
@@ -2637,7 +2638,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                               <td className="py-1 pr-3">Reserve</td>
                                               {units.map((u) => (
                                                 <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                  {formatCurrency(u.reserve / 12)}
+                                                  {formatBreakdown(u.reserve / 12)}
                                                 </td>
                                               ))}
                                             </tr>
