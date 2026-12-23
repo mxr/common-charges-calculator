@@ -209,7 +209,7 @@ describe("sortOwnersByPrimaryUnit", () => {
     ["Storage", "ancillary"],
   ]);
 
-  it("orders by primary unit type, then label, with ancillary-only and unit-less owners after", () => {
+  it("orders by primary unit type, then label, with ancillary-only, unit-less, and board owners after", () => {
     const units = [
       u("1", "2B", "Residential", 1, "res2b"),
       u("2", "S1", "Storage", 1, "res2b"),
@@ -220,8 +220,12 @@ describe("sortOwnersByPrimaryUnit", () => {
       u("7", "S2", "Storage", 1, "storage"),
       u("8", "A1", "Storage", 1, "res2a"),
       u("9", "CU0", "Commercial", 1),
+      u("10", "CU0", "Commercial", 1, "board"),
     ];
-    const owners = ["none", "storage", "res10a", "none2", "res2b", "cu2", "res2a", "cu1"].map((ownerId) => ({ ownerId }));
+    const owners = ["board", "none", "storage", "res10a", "none2", "res2b", "cu2", "res2a", "cu1"].map((ownerId) => ({
+      ownerId,
+      isBoard: ownerId === "board",
+    }));
     expect(sortOwnersByPrimaryUnit(owners, units, classByType).map((owner) => owner.ownerId)).toEqual([
       "cu1",
       "cu2",
@@ -231,6 +235,7 @@ describe("sortOwnersByPrimaryUnit", () => {
       "storage",
       "none",
       "none2",
+      "board",
     ]);
   });
 });
