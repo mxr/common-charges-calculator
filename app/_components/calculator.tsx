@@ -40,6 +40,10 @@ import type { Budget, Expense, Owner, Unit, UnitClassification, UnitType } from 
 const card =
   "rounded-3xl border border-line bg-surface/80 p-6 shadow-[0_20px_60px_rgba(120,96,77,0.12)] backdrop-blur print:shadow-none print:backdrop-blur-none";
 const pageCard = `${card} break-before-page`;
+const twoToneCard =
+  "break-inside-avoid overflow-hidden rounded-2xl border border-line bg-surface-soft shadow-[0_4px_14px_rgba(120,96,77,0.12)] print:shadow-none";
+// Browsers drop backgrounds when printing. Keep this one, in light colors even from dark mode.
+const twoToneHeader = "border-line bg-muted/60 px-4 py-3 [print-color-adjust:exact] print:scheme-light";
 const sectionTitle = "text-2xl font-semibold text-foreground";
 const sectionHint = "text-sm text-ink-muted";
 const fieldBase =
@@ -740,6 +744,14 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
   const sortedPerOwner = sortOwnersByPrimaryUnit(result.perOwner, budget.units, classByType).filter(
     (owner) => chargesTypeFilter.size === 0 || (unitsByOwner.get(owner.ownerId) ?? []).some((unit) => chargesTypeFilter.has(unit.type)),
   );
+
+  const ruleTargets = (rule: Budget["policies"][number]["rules"][number]) =>
+    rule.tags.length === 0 && budget.unitTypes.length > 0 && budget.unitTypes.every((type) => rule.unitTypes.includes(type.name))
+      ? "All"
+      : [
+          ...budget.unitTypes.filter((type) => rule.unitTypes.includes(type.name)).map((type) => type.name),
+          ...rule.tags.map((tag) => `#${tag}`),
+        ].join(", ");
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
@@ -1781,18 +1793,65 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
               {collapsedPolicies ? null : (
                 <>
                   <p className={`${sectionHint} mt-1`}>
-                    Each rule takes a % of the expense and splits it among the selected unit types. Pick which expenses each policy applies
-                    to.
+                    Each rule takes a % of the expense and splits it among the selected unit types.
+                    {readOnly ? null : " Pick which expenses each policy applies to."}
                   </p>
                   <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {budget.policies.map((policy) => {
                       const weightSum = policy.rules.reduce((sum, rule) => sum + rule.weight, 0);
+                      const used = budget.expenses.filter((e) => e.policyId === policy.id);
+                      if (readOnly) {
+                        return (
+                          <div key={policy.id} className={`${twoToneCard} text-sm`}>
+                            <div className={`${twoToneHeader} border-b`}>
+                              <div className="flex items-baseline justify-between gap-3">
+                                <h3 className="min-w-0 break-words font-semibold text-foreground">{policy.name}</h3>
+                                {used.length > 0 ? (
+                                  <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                                    {formatCurrency(used.reduce((sum, e) => sum + e.amount, 0))}
+                                    <span className="text-xs font-normal text-ink-muted">/yr</span>
+                                  </span>
+                                ) : null}
+                              </div>
+                              {policy.note ? <p className="mt-1 whitespace-pre-wrap text-xs italic text-ink-muted">{policy.note}</p> : null}
+                            </div>
+                            <ul className="flex flex-col gap-1 px-4 py-3">
+                              {policy.rules.map((rule, ruleIndex) => (
+                                // biome-ignore lint/suspicious/noArrayIndexKey: rules are positional and have no stable id
+                                <li key={`${policy.id}-rule-${ruleIndex}`} className="flex items-baseline gap-2">
+                                  <span className="min-w-11 shrink-0 font-semibold tabular-nums text-foreground">{rule.weight}%</span>
+                                  <span className="min-w-0 flex-1 text-foreground">
+                                    {ruleTargets(rule)}
+                                    {rule.unitTypes.length === 0 ? (
+                                      <span className="text-xs italic text-danger"> no unit types</span>
+                                    ) : null}
+                                  </span>
+                                  <span className="shrink-0 text-xs text-ink-muted">{ALLOCATION_METHOD_LABELS[rule.method]}</span>
+                                </li>
+                              ))}
+                              {Math.abs(weightSum - 100) > 0.01 ? (
+                                <li className="text-xs font-semibold text-danger">total: {weightSum}%</li>
+                              ) : null}
+                            </ul>
+                            <div className="mx-4 border-t border-line-soft py-3 text-xs text-ink-muted">
+                              {used.length > 0
+                                ? groupByCategory(used).map((group) => (
+                                    <p key={group.category}>
+                                      <span className="font-semibold text-foreground">{group.category || "—"}:</span>{" "}
+                                      {group.items.map((e) => e.name || "(unnamed)").join(", ")}
+                                    </p>
+                                  ))
+                                : "Not used by any expense."}
+                            </div>
+                          </div>
+                        );
+                      }
                       return (
                         // biome-ignore lint/a11y/noStaticElementInteractions: native drag-and-drop reorder target
                         <div
                           key={policy.id}
                           data-policy={policy.id}
-                          className={`${readOnly ? "row-span-3" : "row-span-4"} grid grid-rows-subgrid gap-y-0 break-inside-avoid rounded-2xl print:row-span-1 print:block border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
+                          className={`row-span-4 grid grid-rows-subgrid gap-y-0 break-inside-avoid rounded-2xl print:row-span-1 print:block border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
                           onDragOver={(event) => {
                             if (dragPolicy) {
                               event.preventDefault();
@@ -1808,36 +1867,32 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex min-w-0 flex-1 items-center gap-2">
-                              {readOnly ? null : (
-                                // biome-ignore lint/a11y/noStaticElementInteractions: drag handle
-                                <span
-                                  draggable
-                                  onDragStart={(event) => {
-                                    setDragPolicy(policy.id);
-                                    const card = (event.currentTarget as HTMLElement).closest("[data-policy]");
-                                    if (card) {
-                                      event.dataTransfer.setDragImage(card, 20, 16);
-                                    }
-                                  }}
-                                  onDragEnd={() => setDragPolicy(null)}
-                                  className="cursor-grab select-none text-ink-faint"
-                                  title="Drag to reorder policy"
-                                >
-                                  ☰
-                                </span>
-                              )}
-                              <Locked locked={readOnly}>
-                                <TextField
-                                  className={`${fieldBase} w-full min-w-0 font-semibold`}
-                                  value={policy.name}
-                                  onChange={(next) =>
-                                    patch((draft) => ({
-                                      ...draft,
-                                      policies: draft.policies.map((p) => (p.id === policy.id ? { ...p, name: next } : p)),
-                                    }))
+                              {/* biome-ignore lint/a11y/noStaticElementInteractions: drag handle */}
+                              <span
+                                draggable
+                                onDragStart={(event) => {
+                                  setDragPolicy(policy.id);
+                                  const card = (event.currentTarget as HTMLElement).closest("[data-policy]");
+                                  if (card) {
+                                    event.dataTransfer.setDragImage(card, 20, 16);
                                   }
-                                />
-                              </Locked>
+                                }}
+                                onDragEnd={() => setDragPolicy(null)}
+                                className="cursor-grab select-none text-ink-faint"
+                                title="Drag to reorder policy"
+                              >
+                                ☰
+                              </span>
+                              <TextField
+                                className={`${fieldBase} w-full min-w-0 font-semibold`}
+                                value={policy.name}
+                                onChange={(next) =>
+                                  patch((draft) => ({
+                                    ...draft,
+                                    policies: draft.policies.map((p) => (p.id === policy.id ? { ...p, name: next } : p)),
+                                  }))
+                                }
+                              />
                             </div>
                             <div className="flex shrink-0 items-center gap-3">
                               <span
@@ -1845,47 +1900,39 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                               >
                                 total: {weightSum}%
                               </span>
-                              {readOnly ? null : (
-                                <button
-                                  type="button"
-                                  className={`${iconButton} border-danger-line text-danger hover:border-danger-line-strong`}
-                                  aria-label="Remove policy"
-                                  onClick={() =>
-                                    patch((draft) => ({ ...draft, policies: draft.policies.filter((p) => p.id !== policy.id) }))
-                                  }
-                                >
-                                  <TrashIcon />
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                className={`${iconButton} border-danger-line text-danger hover:border-danger-line-strong`}
+                                aria-label="Remove policy"
+                                onClick={() => patch((draft) => ({ ...draft, policies: draft.policies.filter((p) => p.id !== policy.id) }))}
+                              >
+                                <TrashIcon />
+                              </button>
                             </div>
                           </div>
-                          {readOnly ? null : (
-                            <TextField
-                              multiline
-                              className={`${field} mt-2 self-start font-normal italic`}
-                              value={policy.note ?? ""}
-                              placeholder="Note (optional)"
-                              onChange={(next) =>
-                                patch((draft) => ({
-                                  ...draft,
-                                  policies: draft.policies.map((p) => (p.id === policy.id ? { ...p, note: next } : p)),
-                                }))
-                              }
-                            />
-                          )}
+                          <TextField
+                            multiline
+                            className={`${field} mt-2 self-start font-normal italic`}
+                            value={policy.note ?? ""}
+                            placeholder="Note (optional)"
+                            onChange={(next) =>
+                              patch((draft) => ({
+                                ...draft,
+                                policies: draft.policies.map((p) => (p.id === policy.id ? { ...p, note: next } : p)),
+                              }))
+                            }
+                          />
                           {(() => {
-                            const used = budget.expenses.filter((e) => e.policyId === policy.id);
                             const editing = editingPolicyExpenses === policy.id;
                             const shown = editing ? budget.expenses : used;
                             return (
                               <div className="mt-2 text-xs text-ink-muted">
-                                {readOnly && policy.note ? <p className="mb-1 whitespace-pre-wrap text-sm italic">{policy.note}</p> : null}
                                 {used.length > 0 ? (
                                   <p className="mb-1">Total: {formatCurrency(used.reduce((sum, e) => sum + e.amount, 0))}/yr</p>
                                 ) : null}
                                 <div className="flex items-center gap-2">
                                   <p>{used.length > 0 || editing ? "Used by:" : "Not used by any expense."}</p>
-                                  {!readOnly && budget.expenses.length > 0 ? (
+                                  {budget.expenses.length > 0 ? (
                                     <button
                                       type="button"
                                       className="font-semibold text-foreground underline"
@@ -1941,9 +1988,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                               </div>
                             );
                           })()}
-                          <div
-                            className={`mt-3 grid content-start ${readOnly ? "grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2" : "grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3"}`}
-                          >
+                          <div className="mt-3 grid content-start grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
                             {policy.rules.map((rule, ruleIndex) => {
                               const ruleKey = `${policy.id}-${ruleIndex}`;
                               const editingRule = editingRuleKey === ruleKey;
@@ -1953,7 +1998,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                   // biome-ignore lint/suspicious/noArrayIndexKey: rules are positional and have no stable id
                                   key={`${policy.id}-rule-${ruleIndex}`}
                                   data-rule
-                                  className={`rounded-xl border border-line bg-surface/70 ${readOnly ? "p-2" : "p-3"} transition-opacity ${dragRule?.policyId === policy.id && dragRule.index === ruleIndex ? "opacity-40" : ""}`}
+                                  className={`rounded-xl border border-line bg-surface/70 p-3 transition-opacity ${dragRule?.policyId === policy.id && dragRule.index === ruleIndex ? "opacity-40" : ""}`}
                                   onDragOver={(event) => {
                                     if (dragRule?.policyId === policy.id) {
                                       event.preventDefault();
@@ -1970,219 +2015,202 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                     setDragRule(null);
                                   }}
                                 >
-                                  <Locked locked={readOnly}>
-                                    <div className="flex flex-col gap-2">
-                                      <div className="flex items-center gap-2">
-                                        {!readOnly && policy.rules.length > 1 ? (
-                                          // biome-ignore lint/a11y/noStaticElementInteractions: drag handle
-                                          <span
-                                            draggable
-                                            onDragStart={(event) => {
-                                              event.stopPropagation();
-                                              setDragRule({ policyId: policy.id, index: ruleIndex });
-                                              const row = (event.currentTarget as HTMLElement).closest("[data-rule]");
-                                              if (row) {
-                                                event.dataTransfer.setDragImage(row, 20, 16);
-                                              }
-                                            }}
-                                            onDragEnd={() => setDragRule(null)}
-                                            className="cursor-grab select-none text-ink-faint"
-                                            title="Drag to reorder rule"
-                                          >
-                                            ☰
-                                          </span>
-                                        ) : null}
-                                        {editingRule ? (
-                                          <>
-                                            <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-ink-soft">
-                                              %
-                                              <PercentField
-                                                className={`${fieldBase} w-14 px-2 text-center`}
-                                                value={rule.weight}
-                                                onChange={(next) =>
-                                                  patch((draft) => ({
-                                                    ...draft,
-                                                    policies: draft.policies.map((p) =>
-                                                      p.id === policy.id
-                                                        ? {
-                                                            ...p,
-                                                            rules: p.rules.map((r, i) => (i === ruleIndex ? { ...r, weight: next } : r)),
-                                                          }
-                                                        : p,
-                                                    ),
-                                                  }))
-                                                }
-                                              />
-                                            </span>
-                                            <select
-                                              className={`${fieldBase} min-w-0 flex-1 px-2`}
-                                              value={rule.method}
-                                              onChange={(event) =>
+                                  <div className="flex flex-col gap-2">
+                                    <div className="flex items-center gap-2">
+                                      {policy.rules.length > 1 ? (
+                                        // biome-ignore lint/a11y/noStaticElementInteractions: drag handle
+                                        <span
+                                          draggable
+                                          onDragStart={(event) => {
+                                            event.stopPropagation();
+                                            setDragRule({ policyId: policy.id, index: ruleIndex });
+                                            const row = (event.currentTarget as HTMLElement).closest("[data-rule]");
+                                            if (row) {
+                                              event.dataTransfer.setDragImage(row, 20, 16);
+                                            }
+                                          }}
+                                          onDragEnd={() => setDragRule(null)}
+                                          className="cursor-grab select-none text-ink-faint"
+                                          title="Drag to reorder rule"
+                                        >
+                                          ☰
+                                        </span>
+                                      ) : null}
+                                      {editingRule ? (
+                                        <>
+                                          <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-ink-soft">
+                                            %
+                                            <PercentField
+                                              className={`${fieldBase} w-14 px-2 text-center`}
+                                              value={rule.weight}
+                                              onChange={(next) =>
                                                 patch((draft) => ({
                                                   ...draft,
                                                   policies: draft.policies.map((p) =>
                                                     p.id === policy.id
                                                       ? {
                                                           ...p,
-                                                          rules: p.rules.map((r, i) =>
-                                                            i === ruleIndex
-                                                              ? { ...r, method: event.target.value as (typeof ALLOCATION_METHODS)[number] }
-                                                              : r,
-                                                          ),
+                                                          rules: p.rules.map((r, i) => (i === ruleIndex ? { ...r, weight: next } : r)),
                                                         }
                                                       : p,
                                                   ),
                                                 }))
                                               }
-                                            >
-                                              {ALLOCATION_METHODS.map((method) => (
-                                                <option key={method} value={method}>
-                                                  {ALLOCATION_METHOD_LABELS[method]}
-                                                </option>
-                                              ))}
-                                            </select>
-                                          </>
-                                        ) : (
-                                          <p className={`min-w-0 flex-1 text-sm ${readOnly ? "" : "truncate"}`}>
-                                            <span className="font-semibold text-foreground">{rule.weight}%</span>
-                                            <span className="text-ink-muted"> · {ALLOCATION_METHOD_LABELS[rule.method]}</span>
-                                          </p>
-                                        )}
-                                        {!readOnly && policy.rules.length > 1 ? (
-                                          <button
-                                            type="button"
-                                            className={`${iconButton} shrink-0 border-danger-line text-danger hover:border-danger-line-strong`}
-                                            aria-label="Remove rule"
-                                            onClick={() =>
+                                            />
+                                          </span>
+                                          <select
+                                            className={`${fieldBase} min-w-0 flex-1 px-2`}
+                                            value={rule.method}
+                                            onChange={(event) =>
                                               patch((draft) => ({
                                                 ...draft,
                                                 policies: draft.policies.map((p) =>
-                                                  p.id === policy.id ? { ...p, rules: p.rules.filter((_, i) => i !== ruleIndex) } : p,
+                                                  p.id === policy.id
+                                                    ? {
+                                                        ...p,
+                                                        rules: p.rules.map((r, i) =>
+                                                          i === ruleIndex
+                                                            ? { ...r, method: event.target.value as (typeof ALLOCATION_METHODS)[number] }
+                                                            : r,
+                                                        ),
+                                                      }
+                                                    : p,
                                                 ),
                                               }))
                                             }
                                           >
-                                            <TrashIcon />
-                                          </button>
-                                        ) : null}
-                                      </div>
-                                      <div className="flex flex-col gap-1">
-                                        {editingRule ? (
-                                          <>
-                                            {budget.unitTypes.map((type) => (
-                                              <label key={type.name} className="flex items-center gap-1 text-xs text-ink-muted">
-                                                <input
-                                                  type="checkbox"
-                                                  checked={rule.unitTypes.includes(type.name)}
-                                                  onChange={(event) =>
-                                                    patch((draft) => ({
-                                                      ...draft,
-                                                      policies: draft.policies.map((p) =>
-                                                        p.id === policy.id
-                                                          ? {
-                                                              ...p,
-                                                              rules: p.rules.map((r, i) =>
-                                                                i === ruleIndex
-                                                                  ? {
-                                                                      ...r,
-                                                                      unitTypes: event.target.checked
-                                                                        ? [...r.unitTypes, type.name]
-                                                                        : r.unitTypes.filter((item) => item !== type.name),
-                                                                    }
-                                                                  : r,
-                                                              ),
-                                                            }
-                                                          : p,
-                                                      ),
-                                                    }))
-                                                  }
-                                                />
-                                                {type.name}
-                                              </label>
+                                            {ALLOCATION_METHODS.map((method) => (
+                                              <option key={method} value={method}>
+                                                {ALLOCATION_METHOD_LABELS[method]}
+                                              </option>
                                             ))}
-
-                                            {[...new Set([...allTags, ...rule.tags])].map((tag) => (
-                                              <label key={tag} className="flex items-center gap-1 text-xs text-ink-muted">
-                                                <input
-                                                  type="checkbox"
-                                                  checked={rule.tags.includes(tag)}
-                                                  onChange={(event) =>
-                                                    patch((draft) => ({
-                                                      ...draft,
-                                                      policies: draft.policies.map((p) =>
-                                                        p.id === policy.id
-                                                          ? {
-                                                              ...p,
-                                                              rules: p.rules.map((r, i) =>
-                                                                i === ruleIndex
-                                                                  ? {
-                                                                      ...r,
-                                                                      tags: event.target.checked
-                                                                        ? [...r.tags, tag]
-                                                                        : r.tags.filter((item) => item !== tag),
-                                                                    }
-                                                                  : r,
-                                                              ),
-                                                            }
-                                                          : p,
-                                                      ),
-                                                    }))
-                                                  }
-                                                />
-                                                <span className="rounded-full border border-line bg-surface px-1.5">#{tag}</span>
-                                              </label>
-                                            ))}
-                                          </>
-                                        ) : (
-                                          <p className="text-xs text-ink-muted">
-                                            {rule.tags.length === 0 &&
-                                            budget.unitTypes.length > 0 &&
-                                            budget.unitTypes.every((type) => rule.unitTypes.includes(type.name))
-                                              ? "All"
-                                              : [
-                                                  ...budget.unitTypes
-                                                    .filter((type) => rule.unitTypes.includes(type.name))
-                                                    .map((type) => type.name),
-                                                  ...rule.tags.map((tag) => `#${tag}`),
-                                                ].join(", ")}
-                                          </p>
-                                        )}
-                                        {rule.unitTypes.length === 0 ? (
-                                          <span className="text-xs italic text-danger">select unit types</span>
-                                        ) : null}
-                                        {readOnly ? null : (
-                                          <button
-                                            type="button"
-                                            className="self-start text-xs font-semibold text-foreground underline"
-                                            onClick={() => setEditingRuleKey(editingRule ? null : ruleKey)}
-                                          >
-                                            {editingRule ? "Done" : "Edit"}
-                                          </button>
-                                        )}
-                                      </div>
+                                          </select>
+                                        </>
+                                      ) : (
+                                        <p className="min-w-0 flex-1 truncate text-sm">
+                                          <span className="font-semibold text-foreground">{rule.weight}%</span>
+                                          <span className="text-ink-muted"> · {ALLOCATION_METHOD_LABELS[rule.method]}</span>
+                                        </p>
+                                      )}
+                                      {policy.rules.length > 1 ? (
+                                        <button
+                                          type="button"
+                                          className={`${iconButton} shrink-0 border-danger-line text-danger hover:border-danger-line-strong`}
+                                          aria-label="Remove rule"
+                                          onClick={() =>
+                                            patch((draft) => ({
+                                              ...draft,
+                                              policies: draft.policies.map((p) =>
+                                                p.id === policy.id ? { ...p, rules: p.rules.filter((_, i) => i !== ruleIndex) } : p,
+                                              ),
+                                            }))
+                                          }
+                                        >
+                                          <TrashIcon />
+                                        </button>
+                                      ) : null}
                                     </div>
-                                  </Locked>
+                                    <div className="flex flex-col gap-1">
+                                      {editingRule ? (
+                                        <>
+                                          {budget.unitTypes.map((type) => (
+                                            <label key={type.name} className="flex items-center gap-1 text-xs text-ink-muted">
+                                              <input
+                                                type="checkbox"
+                                                checked={rule.unitTypes.includes(type.name)}
+                                                onChange={(event) =>
+                                                  patch((draft) => ({
+                                                    ...draft,
+                                                    policies: draft.policies.map((p) =>
+                                                      p.id === policy.id
+                                                        ? {
+                                                            ...p,
+                                                            rules: p.rules.map((r, i) =>
+                                                              i === ruleIndex
+                                                                ? {
+                                                                    ...r,
+                                                                    unitTypes: event.target.checked
+                                                                      ? [...r.unitTypes, type.name]
+                                                                      : r.unitTypes.filter((item) => item !== type.name),
+                                                                  }
+                                                                : r,
+                                                            ),
+                                                          }
+                                                        : p,
+                                                    ),
+                                                  }))
+                                                }
+                                              />
+                                              {type.name}
+                                            </label>
+                                          ))}
+
+                                          {[...new Set([...allTags, ...rule.tags])].map((tag) => (
+                                            <label key={tag} className="flex items-center gap-1 text-xs text-ink-muted">
+                                              <input
+                                                type="checkbox"
+                                                checked={rule.tags.includes(tag)}
+                                                onChange={(event) =>
+                                                  patch((draft) => ({
+                                                    ...draft,
+                                                    policies: draft.policies.map((p) =>
+                                                      p.id === policy.id
+                                                        ? {
+                                                            ...p,
+                                                            rules: p.rules.map((r, i) =>
+                                                              i === ruleIndex
+                                                                ? {
+                                                                    ...r,
+                                                                    tags: event.target.checked
+                                                                      ? [...r.tags, tag]
+                                                                      : r.tags.filter((item) => item !== tag),
+                                                                  }
+                                                                : r,
+                                                            ),
+                                                          }
+                                                        : p,
+                                                    ),
+                                                  }))
+                                                }
+                                              />
+                                              <span className="rounded-full border border-line bg-surface px-1.5">#{tag}</span>
+                                            </label>
+                                          ))}
+                                        </>
+                                      ) : (
+                                        <p className="text-xs text-ink-muted">{ruleTargets(rule)}</p>
+                                      )}
+                                      {rule.unitTypes.length === 0 ? (
+                                        <span className="text-xs italic text-danger">select unit types</span>
+                                      ) : null}
+                                      <button
+                                        type="button"
+                                        className="self-start text-xs font-semibold text-foreground underline"
+                                        onClick={() => setEditingRuleKey(editingRule ? null : ruleKey)}
+                                      >
+                                        {editingRule ? "Done" : "Edit"}
+                                      </button>
+                                    </div>
+                                  </div>
                                 </div>
                               );
                             })}
-                            {readOnly ? null : (
-                              <button
-                                type="button"
-                                className={`${pillButton} col-span-full justify-self-start`}
-                                onClick={() =>
-                                  patch((draft) => ({
-                                    ...draft,
-                                    policies: draft.policies.map((p) =>
-                                      p.id === policy.id
-                                        ? { ...p, rules: [...p.rules, { unitTypes: [], tags: [], weight: 0, method: "common_interest" }] }
-                                        : p,
-                                    ),
-                                  }))
-                                }
-                              >
-                                Add rule
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              className={`${pillButton} col-span-full justify-self-start`}
+                              onClick={() =>
+                                patch((draft) => ({
+                                  ...draft,
+                                  policies: draft.policies.map((p) =>
+                                    p.id === policy.id
+                                      ? { ...p, rules: [...p.rules, { unitTypes: [], tags: [], weight: 0, method: "common_interest" }] }
+                                      : p,
+                                  ),
+                                }))
+                              }
+                            >
+                              Add rule
+                            </button>
                           </div>
                         </div>
                       );
@@ -2450,255 +2478,257 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                 {sortedPerOwner.map((owner) => {
                   const chargesCollapsed = collapsedCharges.has(owner.ownerId);
                   return (
-                    <div key={owner.ownerId} className="break-inside-avoid rounded-2xl border border-line-soft bg-surface-soft p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <button
-                          type="button"
-                          className="flex min-w-0 items-center gap-2 text-left"
-                          onClick={() =>
-                            setCollapsedCharges((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(owner.ownerId)) {
-                                next.delete(owner.ownerId);
-                              } else {
-                                next.add(owner.ownerId);
-                              }
-                              return next;
-                            })
-                          }
-                        >
-                          <span className="text-lg leading-none text-ink-subtle">{chargesCollapsed ? "▸" : "▾"}</span>
-                          <span
-                            className={`flex min-w-0 items-baseline font-semibold ${owner.isBoard ? "text-ink-faint" : "text-foreground"}`}
+                    <div key={owner.ownerId} className={twoToneCard}>
+                      <div className={`${twoToneHeader} ${chargesCollapsed ? "" : "border-b"}`}>
+                        <div className="flex items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            className="flex min-w-0 items-center gap-2 text-left"
+                            onClick={() =>
+                              setCollapsedCharges((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(owner.ownerId)) {
+                                  next.delete(owner.ownerId);
+                                } else {
+                                  next.add(owner.ownerId);
+                                }
+                                return next;
+                              })
+                            }
                           >
-                            <span className="truncate" title={owner.name}>
-                              {owner.name}
+                            <span className="text-lg leading-none text-ink-subtle">{chargesCollapsed ? "▸" : "▾"}</span>
+                            <span
+                              className={`flex min-w-0 items-baseline font-semibold ${owner.isBoard ? "text-ink-faint" : "text-foreground"}`}
+                            >
+                              <span className="truncate" title={owner.name}>
+                                {owner.name}
+                              </span>
+                              {chargesCollapsed
+                                ? (() => {
+                                    const primary = unitsByOwner
+                                      .get(owner.ownerId)
+                                      ?.find((unit) => classByType.get(unit.type) === "primary");
+                                    return primary ? (
+                                      <span className="ml-2 shrink-0 font-normal text-ink-muted">({primary.label})</span>
+                                    ) : null;
+                                  })()
+                                : null}
+                              {owner.isBoard ? <span className="ml-2 shrink-0 text-xs italic">board</span> : null}
                             </span>
-                            {chargesCollapsed
+                          </button>
+                          <span className={`whitespace-nowrap font-semibold ${owner.isBoard ? "text-ink-faint" : "text-foreground"}`}>
+                            {formatCurrency(owner.monthly)}/mo
+                            {chargesCollapsed && !owner.isBoard
                               ? (() => {
-                                  const primary = unitsByOwner.get(owner.ownerId)?.find((unit) => classByType.get(unit.type) === "primary");
-                                  return primary ? (
-                                    <span className="ml-2 shrink-0 font-normal text-ink-muted">({primary.label})</span>
-                                  ) : null;
+                                  const delta = owner.monthly - owner.currentMonthly;
+                                  const up = delta >= 0;
+                                  const color = Math.abs(delta) < 0.01 ? "text-ink-muted" : up ? "text-ink-soft" : "text-success";
+                                  return (
+                                    <span className={`ml-2 text-sm ${color}`}>
+                                      ({up ? "+" : "-"}
+                                      {formatCurrency(Math.abs(delta))})
+                                    </span>
+                                  );
                                 })()
                               : null}
-                            {owner.isBoard ? <span className="ml-2 shrink-0 text-xs italic">board</span> : null}
                           </span>
-                        </button>
-                        <span className={`whitespace-nowrap font-semibold ${owner.isBoard ? "text-ink-faint" : "text-foreground"}`}>
-                          {formatCurrency(owner.monthly)}/mo
-                          {chargesCollapsed && !owner.isBoard
-                            ? (() => {
-                                const delta = owner.monthly - owner.currentMonthly;
-                                const up = delta >= 0;
-                                const color = Math.abs(delta) < 0.01 ? "text-ink-muted" : up ? "text-ink-soft" : "text-success";
-                                return (
-                                  <span className={`ml-2 text-sm ${color}`}>
+                        </div>
+                        {chargesCollapsed || owner.isBoard
+                          ? null
+                          : (() => {
+                              const delta = owner.monthly - owner.currentMonthly;
+                              const up = delta >= 0;
+                              const color = Math.abs(delta) < 0.01 ? "text-ink-muted" : up ? "text-ink-soft" : "text-success";
+                              return (
+                                <div className="mt-1 text-sm text-ink-muted">
+                                  current <span className="whitespace-nowrap">{formatCurrency(owner.currentMonthly)}/mo</span> &rarr;{" "}
+                                  <span className="whitespace-nowrap">new {formatCurrency(owner.monthly)}/mo</span>
+                                  <br />
+                                  <span className={`whitespace-nowrap font-semibold ${color}`}>
                                     ({up ? "+" : "-"}
-                                    {formatCurrency(Math.abs(delta))})
+                                    {formatCurrency(Math.abs(delta))}/mo
+                                    {owner.currentMonthly > 0
+                                      ? `, ${up ? "+" : "-"}${Math.abs((delta / owner.currentMonthly) * 100).toFixed(1)}%`
+                                      : ""}
+                                    )
                                   </span>
-                                );
-                              })()
-                            : null}
-                        </span>
+                                </div>
+                              );
+                            })()}
                       </div>
                       {chargesCollapsed ? null : (
-                        <>
-                          {owner.isBoard
-                            ? null
-                            : (() => {
-                                const delta = owner.monthly - owner.currentMonthly;
-                                const up = delta >= 0;
-                                const color = Math.abs(delta) < 0.01 ? "text-ink-muted" : up ? "text-ink-soft" : "text-success";
-                                return (
-                                  <div className="mt-1 text-sm text-ink-muted">
-                                    current <span className="whitespace-nowrap">{formatCurrency(owner.currentMonthly)}/mo</span> &rarr;{" "}
-                                    <span className="whitespace-nowrap">new {formatCurrency(owner.monthly)}/mo</span>
-                                    <br />
-                                    <span className={`whitespace-nowrap font-semibold ${color}`}>
-                                      ({up ? "+" : "-"}
-                                      {formatCurrency(Math.abs(delta))}/mo
-                                      {owner.currentMonthly > 0
-                                        ? `, ${up ? "+" : "-"}${Math.abs((delta / owner.currentMonthly) * 100).toFixed(1)}%`
-                                        : ""}
-                                      )
-                                    </span>
-                                  </div>
+                        <div className={`grid gap-4 px-4 py-3 ${showBreakdown ? "md:grid-cols-2" : ""}`}>
+                          <div className="flex flex-col gap-1">
+                            <p className={groupHeading}>Per unit</p>
+                            {(unitsByOwner.get(owner.ownerId) ?? []).map((unit) => {
+                              const current = currentByUnitByOwner.get(owner.ownerId)?.[unit.label];
+                              return (
+                                <div key={unit.unitId} className="flex items-center justify-between gap-3 text-sm text-ink-soft">
+                                  <span>
+                                    {unit.label} <span className="text-xs text-ink-faint">({unit.type})</span>
+                                  </span>
+                                  <span className="whitespace-nowrap">
+                                    {current === undefined || owner.isBoard ? null : (
+                                      <span className="text-ink-muted">{formatCurrency(current)} &rarr; </span>
+                                    )}
+                                    {formatCurrency(unit.monthly)}/mo
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {showBreakdown ? (
+                            <div className="flex flex-col gap-2">
+                              <p className={groupHeading}>Breakdown ($/mo)</p>
+                              {(() => {
+                                const units = unitsByOwner.get(owner.ownerId) ?? [];
+                                if (units.length === 0) {
+                                  return <p className="text-sm italic text-ink-faint">No units.</p>;
+                                }
+                                const rows = budget.expenses.filter((expense) =>
+                                  units.some((u) => Math.abs(u.byExpense[expense.id] ?? 0) > 0.005),
                                 );
-                              })()}
-                          <div className={`mt-3 grid gap-4 ${showBreakdown ? "md:grid-cols-2" : ""}`}>
-                            <div className="flex flex-col gap-1">
-                              <p className={groupHeading}>Per unit</p>
-                              {(unitsByOwner.get(owner.ownerId) ?? []).map((unit) => {
-                                const current = currentByUnitByOwner.get(owner.ownerId)?.[unit.label];
+                                const showBoard = units.some((u) => Math.abs(u.board) > 0.005);
+                                const showOffset = units.some((u) => Math.abs(u.offset) > 0.005);
+                                const showIncome = units.some((u) => Math.abs(u.income) > 0.005);
+                                const showReserve = units.some((u) => Math.abs(u.reserve) > 0.005);
+                                const currentByUnit = currentByUnitByOwner.get(owner.ownerId);
                                 return (
-                                  <div key={unit.unitId} className="flex items-center justify-between gap-3 text-sm text-ink-soft">
-                                    <span>
-                                      {unit.label} <span className="text-xs text-ink-faint">({unit.type})</span>
-                                    </span>
-                                    <span className="whitespace-nowrap">
-                                      {current === undefined || owner.isBoard ? null : (
-                                        <span className="text-ink-muted">{formatCurrency(current)} &rarr; </span>
-                                      )}
-                                      {formatCurrency(unit.monthly)}/mo
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                            {showBreakdown ? (
-                              <div className="flex flex-col gap-2">
-                                <p className={groupHeading}>Breakdown ($/mo)</p>
-                                {(() => {
-                                  const units = unitsByOwner.get(owner.ownerId) ?? [];
-                                  if (units.length === 0) {
-                                    return <p className="text-sm italic text-ink-faint">No units.</p>;
-                                  }
-                                  const rows = budget.expenses.filter((expense) =>
-                                    units.some((u) => Math.abs(u.byExpense[expense.id] ?? 0) > 0.005),
-                                  );
-                                  const showBoard = units.some((u) => Math.abs(u.board) > 0.005);
-                                  const showOffset = units.some((u) => Math.abs(u.offset) > 0.005);
-                                  const showIncome = units.some((u) => Math.abs(u.income) > 0.005);
-                                  const showReserve = units.some((u) => Math.abs(u.reserve) > 0.005);
-                                  const currentByUnit = currentByUnitByOwner.get(owner.ownerId);
-                                  return (
-                                    <div className="overflow-x-auto">
-                                      <table className="w-full border-collapse text-xs">
-                                        <thead>
-                                          <tr className="text-left text-ink-subtle">
-                                            <th className="py-1 pr-3 font-semibold" />
-                                            {units.map((u) => (
-                                              <th key={u.unitId} className="py-1 pl-3 text-right font-semibold">
-                                                {u.label}
-                                              </th>
-                                            ))}
-                                          </tr>
-                                        </thead>
-                                        <tbody className="text-ink-soft">
-                                          {rows.length > 0 ? (
-                                            <tr>
-                                              <td colSpan={units.length + 1} className={`${breakdownSubheading} pt-2`}>
-                                                Expenses
-                                              </td>
-                                            </tr>
-                                          ) : null}
-                                          {groupByCategory(rows).map((group) => (
-                                            <Fragment key={group.category}>
-                                              <tr className="border-t border-line-soft">
-                                                <td colSpan={units.length + 1} className="pt-2 pb-1 pr-3 font-semibold text-foreground">
-                                                  {group.category || "—"}
-                                                </td>
-                                              </tr>
-                                              {group.items.map((expense) => (
-                                                <tr key={expense.id} className="border-t border-line-soft">
-                                                  <td className="py-1 pr-3 pl-3">{expenseName.get(expense.id)}</td>
-                                                  {units.map((u) => (
-                                                    <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                      {formatBreakdown((u.byExpense[expense.id] ?? 0) / 12)}
-                                                    </td>
-                                                  ))}
-                                                </tr>
-                                              ))}
-                                            </Fragment>
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full border-collapse text-xs">
+                                      <thead>
+                                        <tr className="text-left text-ink-subtle">
+                                          <th className="py-1 pr-3 font-semibold" />
+                                          {units.map((u) => (
+                                            <th key={u.unitId} className="py-1 pl-3 text-right font-semibold">
+                                              {u.label}
+                                            </th>
                                           ))}
-                                          {showBoard || showOffset || showIncome || showReserve ? (
-                                            <tr>
-                                              <td colSpan={units.length + 1} className={`${breakdownSubheading} pt-3`}>
-                                                Adjustments
-                                              </td>
-                                            </tr>
-                                          ) : null}
-                                          {showBoard ? (
-                                            <tr className="border-t border-line-soft">
-                                              <td className="py-1 pr-3">Board units</td>
-                                              {units.map((u) => (
-                                                <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                  {formatBreakdown(u.board / 12)}
-                                                </td>
-                                              ))}
-                                            </tr>
-                                          ) : null}
-                                          {showOffset ? (
-                                            <tr className="border-t border-line-soft">
-                                              <td className="py-1 pr-3">Offset</td>
-                                              {units.map((u) => (
-                                                <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                  {formatBreakdown(u.offset / 12)}
-                                                </td>
-                                              ))}
-                                            </tr>
-                                          ) : null}
-                                          {showIncome ? (
-                                            <tr className="border-t border-line-soft">
-                                              <td className="py-1 pr-3">Income</td>
-                                              {units.map((u) => (
-                                                <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                  {formatBreakdown(u.income / 12)}
-                                                </td>
-                                              ))}
-                                            </tr>
-                                          ) : null}
-                                          {showReserve ? (
-                                            <tr className="border-t border-line-soft">
-                                              <td className="py-1 pr-3">Reserve</td>
-                                              {units.map((u) => (
-                                                <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                  {formatBreakdown(u.reserve / 12)}
-                                                </td>
-                                              ))}
-                                            </tr>
-                                          ) : null}
-                                          <tr className="border-t border-line font-semibold text-foreground">
-                                            <td className="py-1 pr-3">Total</td>
-                                            {units.map((u) => (
-                                              <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                {formatCurrency(u.monthly)}
-                                              </td>
-                                            ))}
+                                        </tr>
+                                      </thead>
+                                      <tbody className="text-ink-soft">
+                                        {rows.length > 0 ? (
+                                          <tr>
+                                            <td colSpan={units.length + 1} className={`${breakdownSubheading} pt-2`}>
+                                              Expenses
+                                            </td>
                                           </tr>
-                                          {currentByUnit && !owner.isBoard ? (
-                                            <>
-                                              <tr className="border-t border-line-soft">
-                                                <td className="py-1 pr-3">Current</td>
+                                        ) : null}
+                                        {groupByCategory(rows).map((group) => (
+                                          <Fragment key={group.category}>
+                                            <tr className="border-t border-line-soft">
+                                              <td colSpan={units.length + 1} className="pt-2 pb-1 pr-3 font-semibold text-foreground">
+                                                {group.category || "—"}
+                                              </td>
+                                            </tr>
+                                            {group.items.map((expense) => (
+                                              <tr key={expense.id} className="border-t border-line-soft">
+                                                <td className="py-1 pr-3 pl-3">{expenseName.get(expense.id)}</td>
                                                 {units.map((u) => (
                                                   <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
-                                                    {u.label in currentByUnit ? formatCurrency(currentByUnit[u.label] ?? 0) : "—"}
+                                                    {formatBreakdown((u.byExpense[expense.id] ?? 0) / 12)}
                                                   </td>
                                                 ))}
                                               </tr>
-                                              <tr className="border-t border-line-soft">
-                                                <td className="py-1 pr-3">Change</td>
-                                                {units.map((u) => {
-                                                  const current = currentByUnit[u.label];
-                                                  if (current === undefined) {
-                                                    return (
-                                                      <td key={u.unitId} className="py-1 pl-3 text-right">
-                                                        —
-                                                      </td>
-                                                    );
-                                                  }
-                                                  const delta = u.monthly - current;
-                                                  const color = delta <= -0.01 ? "text-success" : "";
+                                            ))}
+                                          </Fragment>
+                                        ))}
+                                        {showBoard || showOffset || showIncome || showReserve ? (
+                                          <tr>
+                                            <td colSpan={units.length + 1} className={`${breakdownSubheading} pt-3`}>
+                                              Adjustments
+                                            </td>
+                                          </tr>
+                                        ) : null}
+                                        {showBoard ? (
+                                          <tr className="border-t border-line-soft">
+                                            <td className="py-1 pr-3">Board units</td>
+                                            {units.map((u) => (
+                                              <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
+                                                {formatBreakdown(u.board / 12)}
+                                              </td>
+                                            ))}
+                                          </tr>
+                                        ) : null}
+                                        {showOffset ? (
+                                          <tr className="border-t border-line-soft">
+                                            <td className="py-1 pr-3">Offset</td>
+                                            {units.map((u) => (
+                                              <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
+                                                {formatBreakdown(u.offset / 12)}
+                                              </td>
+                                            ))}
+                                          </tr>
+                                        ) : null}
+                                        {showIncome ? (
+                                          <tr className="border-t border-line-soft">
+                                            <td className="py-1 pr-3">Income</td>
+                                            {units.map((u) => (
+                                              <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
+                                                {formatBreakdown(u.income / 12)}
+                                              </td>
+                                            ))}
+                                          </tr>
+                                        ) : null}
+                                        {showReserve ? (
+                                          <tr className="border-t border-line-soft">
+                                            <td className="py-1 pr-3">Reserve</td>
+                                            {units.map((u) => (
+                                              <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
+                                                {formatBreakdown(u.reserve / 12)}
+                                              </td>
+                                            ))}
+                                          </tr>
+                                        ) : null}
+                                        <tr className="border-t border-line font-semibold text-foreground">
+                                          <td className="py-1 pr-3">Total</td>
+                                          {units.map((u) => (
+                                            <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
+                                              {formatCurrency(u.monthly)}
+                                            </td>
+                                          ))}
+                                        </tr>
+                                        {currentByUnit && !owner.isBoard ? (
+                                          <>
+                                            <tr className="border-t border-line-soft">
+                                              <td className="py-1 pr-3">Current</td>
+                                              {units.map((u) => (
+                                                <td key={u.unitId} className="whitespace-nowrap py-1 pl-3 text-right">
+                                                  {u.label in currentByUnit ? formatCurrency(currentByUnit[u.label] ?? 0) : "—"}
+                                                </td>
+                                              ))}
+                                            </tr>
+                                            <tr className="border-t border-line-soft">
+                                              <td className="py-1 pr-3">Change</td>
+                                              {units.map((u) => {
+                                                const current = currentByUnit[u.label];
+                                                if (current === undefined) {
                                                   return (
-                                                    <td key={u.unitId} className={`whitespace-nowrap py-1 pl-3 text-right ${color}`}>
-                                                      {delta >= 0 ? "+" : "-"}
-                                                      {formatCurrency(Math.abs(delta))}
+                                                    <td key={u.unitId} className="py-1 pl-3 text-right">
+                                                      —
                                                     </td>
                                                   );
-                                                })}
-                                              </tr>
-                                            </>
-                                          ) : null}
-                                        </tbody>
-                                      </table>
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-                            ) : null}
-                          </div>
-                        </>
+                                                }
+                                                const delta = u.monthly - current;
+                                                const color = delta <= -0.01 ? "text-success" : "";
+                                                return (
+                                                  <td key={u.unitId} className={`whitespace-nowrap py-1 pl-3 text-right ${color}`}>
+                                                    {delta >= 0 ? "+" : "-"}
+                                                    {formatCurrency(Math.abs(delta))}
+                                                  </td>
+                                                );
+                                              })}
+                                            </tr>
+                                          </>
+                                        ) : null}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          ) : null}
+                        </div>
                       )}
                     </div>
                   );
