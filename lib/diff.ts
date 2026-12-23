@@ -176,16 +176,14 @@ const diffSection = <T>({ section, items, key, name, fields }: Section<T>, befor
   return { section, entries };
 };
 
-// Below a cent a month, a change is rounding.
-const CHARGE_TOLERANCE = 0.005;
-
+// Charges are compared as displayed, so a unit never shows the same amount on both sides.
 const diffCharges = (before: Budget, after: Budget): ChargeChange[] => {
   const old = new Map(computeCharges(before).perUnit.map((unit) => [unit.unitId, unit]));
   const next = new Map(computeCharges(after).perUnit.map((unit) => [unit.unitId, unit]));
   const changes: ChargeChange[] = [];
   for (const [id, unit] of next) {
     const prev = old.get(id);
-    if (prev === undefined || Math.abs(prev.monthly - unit.monthly) >= CHARGE_TOLERANCE) {
+    if (prev === undefined || formatCurrency(prev.monthly) !== formatCurrency(unit.monthly)) {
       changes.push({ unit: named(unit.label), before: prev?.monthly ?? null, after: unit.monthly });
     }
   }

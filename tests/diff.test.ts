@@ -251,11 +251,15 @@ describe("diffBudgets", () => {
     ]);
   });
 
-  it("ignores a charge that moves by less than a cent", () => {
-    const after = edit((budget) => {
-      budget.expenses[0] = { id: "ins", name: "Insurance", category: "Insurance", amount: 2400.01, policyId: "std" };
-    });
-    expect(diffBudgets(BASE, after).charges).toEqual([]);
+  it.each([
+    { name: "omits a charge that displays the same", from: 2399.9, to: 2400.1, units: [] },
+    { name: "reports a charge that displays a cent higher", from: 2400.1, to: 2400.15, units: ["1A", "1B"] },
+  ])("$name", ({ from, to, units }) => {
+    const withAmount = (amount: number) =>
+      edit((budget) => {
+        budget.expenses[0] = { id: "ins", name: "Insurance", category: "Insurance", amount, policyId: "std" };
+      });
+    expect(diffBudgets(withAmount(from), withAmount(to)).charges.map((charge) => charge.unit)).toEqual(units);
   });
 
   it("compares the sample budget with an empty one", () => {
