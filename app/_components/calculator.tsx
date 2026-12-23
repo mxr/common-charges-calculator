@@ -1792,7 +1792,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                         <div
                           key={policy.id}
                           data-policy={policy.id}
-                          className={`row-span-4 grid grid-rows-subgrid gap-y-0 break-inside-avoid rounded-2xl print:row-span-1 print:block border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
+                          className={`${readOnly ? "row-span-3" : "row-span-4"} grid grid-rows-subgrid gap-y-0 break-inside-avoid rounded-2xl print:row-span-1 print:block border border-line-soft bg-surface-soft p-4 transition-opacity ${dragPolicy === policy.id ? "opacity-40" : ""}`}
                           onDragOver={(event) => {
                             if (dragPolicy) {
                               event.preventDefault();
@@ -1859,7 +1859,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                               )}
                             </div>
                           </div>
-                          <Locked locked={readOnly}>
+                          {readOnly ? null : (
                             <TextField
                               multiline
                               className={`${field} mt-2 self-start font-normal italic`}
@@ -1872,13 +1872,14 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                 }))
                               }
                             />
-                          </Locked>
+                          )}
                           {(() => {
                             const used = budget.expenses.filter((e) => e.policyId === policy.id);
                             const editing = editingPolicyExpenses === policy.id;
                             const shown = editing ? budget.expenses : used;
                             return (
                               <div className="mt-2 text-xs text-ink-muted">
+                                {readOnly && policy.note ? <p className="mb-1 whitespace-pre-wrap text-sm italic">{policy.note}</p> : null}
                                 {used.length > 0 ? (
                                   <p className="mb-1">Total: {formatCurrency(used.reduce((sum, e) => sum + e.amount, 0))}/yr</p>
                                 ) : null}
@@ -1940,7 +1941,9 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                               </div>
                             );
                           })()}
-                          <div className="mt-3 grid content-start grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
+                          <div
+                            className={`mt-3 grid content-start ${readOnly ? "grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2" : "grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3"}`}
+                          >
                             {policy.rules.map((rule, ruleIndex) => {
                               const ruleKey = `${policy.id}-${ruleIndex}`;
                               const editingRule = editingRuleKey === ruleKey;
@@ -1950,7 +1953,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                   // biome-ignore lint/suspicious/noArrayIndexKey: rules are positional and have no stable id
                                   key={`${policy.id}-rule-${ruleIndex}`}
                                   data-rule
-                                  className={`rounded-xl border border-line bg-surface/70 p-3 transition-opacity ${dragRule?.policyId === policy.id && dragRule.index === ruleIndex ? "opacity-40" : ""}`}
+                                  className={`rounded-xl border border-line bg-surface/70 ${readOnly ? "p-2" : "p-3"} transition-opacity ${dragRule?.policyId === policy.id && dragRule.index === ruleIndex ? "opacity-40" : ""}`}
                                   onDragOver={(event) => {
                                     if (dragRule?.policyId === policy.id) {
                                       event.preventDefault();
@@ -2040,7 +2043,7 @@ export function Calculator({ initialBudget, onBudgetChange, readOnly = false, in
                                             </select>
                                           </>
                                         ) : (
-                                          <p className="min-w-0 flex-1 truncate text-sm">
+                                          <p className={`min-w-0 flex-1 text-sm ${readOnly ? "" : "truncate"}`}>
                                             <span className="font-semibold text-foreground">{rule.weight}%</span>
                                             <span className="text-ink-muted"> · {ALLOCATION_METHOD_LABELS[rule.method]}</span>
                                           </p>
