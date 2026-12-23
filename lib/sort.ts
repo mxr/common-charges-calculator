@@ -108,8 +108,9 @@ export function sortPoliciesByAssigned(policies: Policy[], expenses: Expense[]):
 }
 
 // Order owners by their first primary unit (falling back to ancillary when they own no primary
-// unit), comparing type then label. Owners with no units sort last.
-export function sortOwnersByPrimaryUnit<T extends { ownerId: string }>(
+// unit), comparing type then label. Owners with no units come next, and the board
+// is always last.
+export function sortOwnersByPrimaryUnit<T extends { ownerId: string; isBoard: boolean }>(
   owners: T[],
   units: Unit[],
   classByType: Map<string, UnitClassification>,
@@ -122,6 +123,9 @@ export function sortOwnersByPrimaryUnit<T extends { ownerId: string }>(
     }
   }
   return [...owners].sort((a, b) => {
+    if (a.isBoard !== b.isBoard) {
+      return Number(a.isBoard) - Number(b.isBoard);
+    }
     const au = firstUnit.get(a.ownerId);
     const bu = firstUnit.get(b.ownerId);
     if (!au || !bu) {
