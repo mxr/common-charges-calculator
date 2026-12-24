@@ -4,6 +4,7 @@
 .DS_Store
 .env*
 .vercel
+!/.biome.jsonc
 !/.gitattributes
 !/.github/actionlint.yml
 !/.github/renovate.jsonc
@@ -15,7 +16,6 @@
 !/.projen/files.json
 !/.projen/tasks.json
 !/LICENSE
-!/biome.json
 /coverage
 !/next.config.ts
 /out/
