@@ -7,6 +7,11 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: migrate
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   migrate:
     runs-on: ubuntu-26.04
