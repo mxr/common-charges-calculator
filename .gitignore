@@ -6,7 +6,6 @@
 .vercel
 !/.biome.jsonc
 !/.gitattributes
-!/.github/actionlint.yml
 !/.github/renovate.jsonc
 !/.github/workflows/main.yml
 !/.github/workflows/release.yml
