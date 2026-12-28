@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@neon/auth": "^0.8.2",
+    "@neon/auth": "^0.9.0",
     "@neondatabase/serverless": "^1.2.0",
     "drizzle-orm": "^0.45.4",
     "lz-string": "^1.5.0",
